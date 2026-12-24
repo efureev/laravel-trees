@@ -104,11 +104,11 @@ class DocumentedPerformanceCountsTest extends AbstractFunctionalTreeTestCase
     }
 
     /**
-     * A tree id of its own is all a root needs, and `setTree()` already carries one, so nothing
-     * has to be read before the insert.
+     * An id picked by the caller may be taken, and a tree holds one root, so the insert is
+     * preceded by the select that checks the place is still free.
      */
     #[Test]
-    public function insertingARootWithAGivenTreeIdCostsOne(): void
+    public function insertingARootWithAGivenTreeIdCostsTwo(): void
     {
         $insert = static function (): void {
             /** @var MultiCategory $root */
@@ -116,7 +116,7 @@ class DocumentedPerformanceCountsTest extends AbstractFunctionalTreeTestCase
             $root->setTree(42)->makeRoot()->save();
         };
 
-        static::assertSame(1, $this->statements($insert));
+        static::assertSame(2, $this->statements($insert));
     }
 
     /**
@@ -161,26 +161,26 @@ class DocumentedPerformanceCountsTest extends AbstractFunctionalTreeTestCase
     }
 
     /**
-     * Re-parent the row, move the subtree into a tree of its own, close the gap it left — and
-     * one select on top, for the tree id the promoted node is given.
+     * Read where the node is now and the tree id it is given, then re-parent the row, move the
+     * subtree into a tree of its own and close the gap it left.
      */
     #[Test]
-    public function promotingToARootCostsFour(): void
+    public function promotingToARootCostsFive(): void
     {
         $nodes = $this->buildTree(1);
 
-        static::assertSame(4, $this->statements(static fn() => $nodes['a']->makeRoot()->save()));
+        static::assertSame(5, $this->statements(static fn() => $nodes['a']->makeRoot()->save()));
     }
 
     /**
-     * Name the tree and that select is gone.
+     * Name the tree and the select that picked one checks instead that it is free.
      */
     #[Test]
-    public function promotingToARootWithAGivenTreeIdCostsThree(): void
+    public function promotingToARootWithAGivenTreeIdCostsFive(): void
     {
         $nodes = $this->buildTree(1);
 
-        static::assertSame(3, $this->statements(static fn() => $nodes['a']->setTree(77)->makeRoot()->save()));
+        static::assertSame(5, $this->statements(static fn() => $nodes['a']->setTree(77)->makeRoot()->save()));
     }
 
     #[Test]

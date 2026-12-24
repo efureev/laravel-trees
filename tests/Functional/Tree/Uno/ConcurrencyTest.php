@@ -7,8 +7,10 @@ namespace Fureev\Trees\Tests\Functional\Tree\Uno;
 use Fureev\Trees\Healthy\HealthyChecker;
 use Fureev\Trees\Tests\Functional\AbstractFunctionalTreeTestCase;
 use Fureev\Trees\Tests\models\v5\Category;
+use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\QueryException;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use Throwable;
 
@@ -19,8 +21,9 @@ use Throwable;
  * transactions (like PostgreSQL) to protect tree structures from corruption."
  *
  * PHPUnit runs on one thread, so the race is staged rather than raced: a second connection
- * writes from inside a `creating` listener, which puts it exactly in the window between the
- * shift and the insert. Deterministic, and the same failure a real second process would cause.
+ * writes as soon as the first one has shifted the bounds, which puts it exactly in the window
+ * between the shift and the insert. Deterministic, and the same failure a real second process
+ * would cause.
  */
 class ConcurrencyTest extends AbstractFunctionalTreeTestCase
 {
@@ -56,39 +59,46 @@ class ConcurrencyTest extends AbstractFunctionalTreeTestCase
     }
 
     /**
-     * Registers a listener that inserts a competing node on a second connection the first time
-     * any node is created, then returns what that attempt threw, if anything.
+     * Inserts a competing node on a second connection, either right after the first shift of the
+     * bounds or from inside a `creating` listener, then returns what that attempt threw, if
+     * anything.
      */
-    private function raceOn(Category $root, ?string $lockTimeout = null): callable
+    private function raceOn(Category $root, ?string $lockTimeout = null, bool $isEarly = false): callable
     {
         $outcome = new class {
             public ?Throwable $error = null;
             public bool $ran         = false;
         };
 
-        Category::creating(
-            static function () use ($root, $lockTimeout, $outcome) {
-                if ($outcome->ran) {
-                    return;
-                }
-                $outcome->ran = true;
-
-                try {
-                    if ($lockTimeout !== null) {
-                        DB::connection('rival')->statement("SET lock_timeout = '$lockTimeout'");
-                    }
-
-                    /** @var Category $rivalRoot */
-                    $rivalRoot = Category::on('rival')->whereKey($root->getKey())->first();
-
-                    $rival = new Category(['title' => 'rival']);
-                    $rival->setConnection('rival');
-                    $rival->prependTo($rivalRoot)->save();
-                } catch (Throwable $e) {
-                    $outcome->error = $e;
-                }
+        $attempt = static function () use ($root, $lockTimeout, $outcome) {
+            if ($outcome->ran) {
+                return;
             }
-        );
+            $outcome->ran = true;
+
+            try {
+                if ($lockTimeout !== null) {
+                    DB::connection('rival')->statement("SET lock_timeout = '$lockTimeout'");
+                }
+
+                /** @var Category $rivalRoot */
+                $rivalRoot = Category::on('rival')->whereKey($root->getKey())->first();
+
+                $rival = new Category(['title' => 'rival']);
+                $rival->setConnection('rival');
+                $rival->prependTo($rivalRoot)->save();
+            } catch (Throwable $e) {
+                $outcome->error = $e;
+            }
+        };
+
+        if ($isEarly) {
+            Category::creating($attempt);
+        } else {
+            DB::listen(
+                static fn(QueryExecuted $query) => str_starts_with($query->sql, 'update') ? $attempt() : null
+            );
+        }
 
         return static fn(): ?Throwable => $outcome->error;
     }
@@ -98,6 +108,7 @@ class ConcurrencyTest extends AbstractFunctionalTreeTestCase
      * and both land on it.
      */
     #[Test]
+    #[Group('K11')]
     public function twoWritersWithoutATransactionCorruptTheTree(): void
     {
         $root  = $this->createRootNode();
@@ -125,6 +136,7 @@ class ConcurrencyTest extends AbstractFunctionalTreeTestCase
      * told to give up rather than hang the test.
      */
     #[Test]
+    #[Group('K11')]
     public function aTransactionKeepsTheSecondWriterOut(): void
     {
         $root  = $this->createRootNode();
@@ -144,6 +156,33 @@ class ConcurrencyTest extends AbstractFunctionalTreeTestCase
         static::assertSame(
             [
                 'root',
+                'mine',
+            ],
+            Category::query()->defaultOrder()->get()->pluck('title')->all()
+        );
+        static::assertFalse((new HealthyChecker(Category::class))->isBroken());
+    }
+
+    /**
+     * A listener of the application takes its time. Whoever gets in meanwhile is done before the
+     * room is made, so the place is worked out from what they left.
+     */
+    #[Test]
+    #[Group('K11')]
+    public function aWriterWhoCameWhileAListenerRanIsReckonedWith(): void
+    {
+        $root  = $this->createRootNode();
+        $error = $this->raceOn($root, isEarly: true);
+
+        /** @var Category $mine */
+        $mine = static::model(['title' => 'mine']);
+        $mine->appendTo($root)->save();
+
+        static::assertNull($error());
+        static::assertSame(
+            [
+                'root',
+                'rival',
                 'mine',
             ],
             Category::query()->defaultOrder()->get()->pluck('title')->all()
