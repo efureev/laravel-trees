@@ -85,6 +85,10 @@ abstract class AbstractFunctionalTreeTestCase extends AbstractFunctionalTestCase
                 if (method_exists($model, 'isSoftDelete') && $model::isSoftDelete()) {
                     $table->softDeletes();
                 }
+
+                if ($model->usesTimestamps()) {
+                    $table->timestamps();
+                }
             }
         );
 

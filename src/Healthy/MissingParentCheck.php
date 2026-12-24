@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Fureev\Trees\Healthy;
 
-use Fureev\Trees\QueryBuilderV2;
 use Illuminate\Database\Query\Builder;
 
 /**
@@ -20,33 +19,15 @@ use Illuminate\Database\Query\Builder;
  */
 final readonly class MissingParentCheck extends AbstractCheck
 {
+    #[\Override]
     protected function query(): Builder
     {
-        $grammar = $this->model->getQuery()->getGrammar();
+        $keyName = $this->model->getKeyName();
+        $parent  = (string)$this->model->parentAttribute();
 
-        $table   = $this->model->wrappedTable();
-        $keyName = $this->model->wrappedKey();
-        $parent  = $grammar->wrap((string)$this->model->parentAttribute());
-
-        $childAlias  = 'c';
-        $parentAlias = 'p';
-
-        $waChild  = $grammar->wrapTable($childAlias);
-        $waParent = $grammar->wrapTable($parentAlias);
-
-        /** @var QueryBuilderV2 $query */
-        $query = $this->model->newNestedSetQuery($childAlias);
-
-        $query
-            ->toBase()
-            ->from($this->model->getQuery()->raw("$table as $waChild"))
-            ->leftJoin(
-                $this->model->getQuery()->raw("$table as $waParent"),
-                fn($join) => $join->whereRaw("$waParent.$keyName = $waChild.$parent")
-            )
-            ->whereRaw("$waChild.$parent is not null")
-            ->whereRaw("$waParent.$keyName is null");
-
-        return $query->getQuery();
+        return $this->nodes([$parent], 'c')
+            ->leftJoinSub($this->nodes([$keyName]), 'p', "p.$keyName", '=', "c.$parent")
+            ->whereNotNull("c.$parent")
+            ->whereNull("p.$keyName");
     }
 }

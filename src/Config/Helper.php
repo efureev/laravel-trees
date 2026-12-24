@@ -15,7 +15,7 @@ final readonly class Helper
      */
     public static function isTreeNode(mixed $model): bool
     {
-        return $model instanceof Model && (class_uses_recursive($model)[UseTree::class] ?? null);
+        return $model instanceof Model && isset(class_uses_recursive($model)[UseTree::class]);
     }
 
     /**
@@ -43,6 +43,6 @@ final readonly class Helper
 
     public static function isModelSoftDeletable(Model|string $model): bool
     {
-        return method_exists($model instanceof Model ? $model::class : $model, 'bootSoftDeletes');
+        return method_exists($model, 'bootSoftDeletes');
     }
 }

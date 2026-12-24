@@ -56,9 +56,9 @@ trait UseConfigShorter
 
     public function treeValue(): int|string|null
     {
-        return $this->treeAttribute() !== null
-            ? ($this->attributes[(string)$this->treeAttribute()] ?? null)
-            : null;
+        $tree = $this->treeAttribute();
+
+        return $tree === null ? null : ($this->attributes[(string)$tree] ?? null);
     }
 
     protected function isSoftDelete(): bool
@@ -94,9 +94,6 @@ trait UseConfigShorter
      */
     public function getBounds(): array
     {
-        return array_map(
-            fn($column) => $this->getAttributeValue($column),
-            $this->getTreeConfig()->columnsNames()
-        );
+        return array_map($this->getAttributeValue(...), $this->getTreeConfig()->columnsNames());
     }
 }

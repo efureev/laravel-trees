@@ -18,6 +18,7 @@ use Fureev\Trees\Tests\models\v5\Category;
 use Fureev\Trees\Tests\models\v5\NonTreeModel;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\Test;
 
 /**
  * Covers detection of broken trees by the Healthy checks (category A).
@@ -296,5 +297,64 @@ class HealthyChecksTest extends AbstractFunctionalTreeTestCase
         static::assertSame([], DB::connection()->getQueryLog());
 
         DB::purge('other');
+    }
+
+    /**
+     * Every bound is there once, and every node is as deep as its level says.
+     */
+    #[Test]
+    public function aNodeThatSticksOutOfItsParentIsCounted(): void
+    {
+        $parent = null;
+
+        foreach ([[1, 8], [2, 5], [3, 6], [4, 7]] as $level => [$left, $right]) {
+            $parent = Category::query()->toBase()->insertGetId(
+                [
+                    'title'     => "level $level",
+                    'lft'       => $left,
+                    'rgt'       => $right,
+                    'lvl'       => $level,
+                    'parent_id' => $parent,
+                ]
+            );
+        }
+
+        static::assertSame(2, (new WrongParentCheck(Category::class))->check());
+        static::assertSame(0, (new RangeCheck(Category::class))->check());
+        static::assertSame(0, (new DuplicatesCheck(Category::class))->check());
+        static::assertSame(0, (new OddnessCheck(Category::class))->check());
+    }
+
+    /**
+     * Fewer numbers than the nodes need are as wrong as more of them.
+     */
+    #[Test]
+    public function nodesThatShareTheirBoundsFallShortOfTheRange(): void
+    {
+        $root  = $this->buildTree();
+        $count = Category::query()->count();
+        Category::query()->toBase()->where('id', '<>', $root->getKey())->update(['lft' => 2, 'rgt' => 3]);
+        Category::query()->toBase()->where('id', $root->getKey())->update(['lft' => 1, 'rgt' => 4]);
+
+        static::assertGreaterThan(2, $count);
+        static::assertSame(1, (new RangeCheck(Category::class))->check());
+    }
+
+    /**
+     * The grandparent encloses the node as well, and the level agrees with the bounds.
+     */
+    #[Test]
+    public function aNodeFiledUnderItsGrandparentIsCounted(): void
+    {
+        $root  = $this->buildTree();
+        $child = $this->children($root)->first();
+        $leaf  = Category::make(['title' => 'leaf']);
+        $leaf->appendTo($child)->save();
+
+        static::assertSame(0, (new WrongParentCheck(Category::class))->check());
+
+        Category::query()->toBase()->where('id', $leaf->getKey())->update(['parent_id' => $root->getKey()]);
+
+        static::assertSame(1, (new WrongParentCheck(Category::class))->check());
     }
 }

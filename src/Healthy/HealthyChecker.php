@@ -5,12 +5,22 @@ declare(strict_types=1);
 namespace Fureev\Trees\Healthy;
 
 use Fureev\Trees\Config\Helper;
+use Fureev\Trees\Exceptions\Exception;
 use Illuminate\Database\Eloquent\Model;
 
 final readonly class HealthyChecker
 {
+    /** @var array<int, class-string<AbstractCheck>> */
+    private const array CHECKS = [
+        OddnessCheck::class,
+        DuplicatesCheck::class,
+        WrongParentCheck::class,
+        MissingParentCheck::class,
+        RangeCheck::class,
+        RootCheck::class,
+    ];
+
     private Model $model;
-    private array $checkers;
 
     /**
      * Takes the model to check, or the name of its class.
@@ -22,35 +32,24 @@ final readonly class HealthyChecker
     {
         $model = $model instanceof Model ? $model : Helper::instance($model);
 
+        if (!Helper::isTreeNode($model)) {
+            throw new Exception('Model should be a Tree Node');
+        }
+
         $this->model = $model;
-
-        $this->checkers = [
-            OddnessCheck::class,
-            DuplicatesCheck::class,
-            WrongParentCheck::class,
-            MissingParentCheck::class,
-            RangeCheck::class,
-            RootCheck::class,
-        ];
-    }
-
-    private function checkOne(string $checker): int
-    {
-        /** @var AbstractCheck $checker */
-        $checker = Helper::instance($checker, $this->model);
-
-        return $checker->check();
     }
 
     /**
      * Get statistics of errors of the tree.
+     *
+     * @return array<string, int>
      */
     public function check(): array
     {
         $checks = [];
 
-        foreach ($this->checkers as $checker) {
-            $checks[class_basename($checker)] = $this->checkOne($checker);
+        foreach (self::CHECKS as $check) {
+            $checks[class_basename($check)] = new $check($this->model)->check();
         }
 
         return $checks;
@@ -61,7 +60,7 @@ final readonly class HealthyChecker
      */
     public function getTotalErrors(): int
     {
-        return (int)array_sum($this->check());
+        return array_sum($this->check());
     }
 
     /**

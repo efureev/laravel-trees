@@ -7,6 +7,7 @@ namespace Fureev\Trees\Tests\Functional\Tree\Uno;
 use Fureev\Trees\Tests\Functional\AbstractFunctionalTreeTestCase;
 use Fureev\Trees\Tests\models\v5\RecordedDeleteCategory;
 use Fureev\Trees\Tests\models\v5\RecordingDeleter;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -32,6 +33,7 @@ class DeleterStrategyTest extends AbstractFunctionalTreeTestCase
     }
 
     #[Test]
+    #[Group('K02')]
     public function aCustomDeleterReplacesTheDefault(): void
     {
         /** @var RecordedDeleteCategory $root */

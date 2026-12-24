@@ -41,6 +41,7 @@ abstract class BaseRelation extends Relation
      *
      * @return array
      */
+    #[\Override]
     public function initRelation(array $models, $relation): array
     {
         return $models;
@@ -51,6 +52,7 @@ abstract class BaseRelation extends Relation
      *
      * @return Collection<int, TModel>
      */
+    #[\Override]
     public function getResults(): Collection
     {
         return $this->query->get();
@@ -61,6 +63,7 @@ abstract class BaseRelation extends Relation
      *
      * @param array $models
      */
+    #[\Override]
     public function addEagerConstraints(array $models): void
     {
         // The first model in the array is always the parent, so add the scope constraints based on that model.
@@ -97,6 +100,7 @@ abstract class BaseRelation extends Relation
      * @param EloquentCollection $results
      * @param string $relation
      */
+    #[\Override]
     public function match(array $models, EloquentCollection $results, $relation): array
     {
         foreach ($models as $model) {
@@ -144,6 +148,7 @@ abstract class BaseRelation extends Relation
      *
      * @return EloquentBuilder<TModel>
      */
+    #[\Override]
     public function getRelationExistenceQuery(
         EloquentBuilder $query,
         EloquentBuilder $parentQuery,

@@ -9,6 +9,7 @@ use Illuminate\Database\Query\Builder;
 
 final readonly class OddnessCheck extends AbstractCheck
 {
+    #[\Override]
     protected function query(): Builder
     {
         /** @var QueryBuilderV2 $builder */

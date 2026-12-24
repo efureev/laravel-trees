@@ -6,6 +6,7 @@ namespace Fureev\Trees;
 
 use Fureev\Trees\Contracts\TreeModel;
 use Fureev\Trees\Exceptions\Exception;
+use Fureev\Trees\QueryBuilder\Fixing;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -23,6 +24,53 @@ use Illuminate\Database\Query\Expression;
  */
 class QueryBuilderV2 extends Builder
 {
+    use Fixing;
+
+    /**
+     * The five below are Eloquent's own. The model does its part of the work around the statement
+     * for its row: after every listener has agreed to it, and before any is told that it is done.
+     *
+     * @param array<array-key, mixed> $values
+     *
+     * @return bool
+     */
+    public function insert(array $values)
+    {
+        return $this->model->aroundInsertStatement($values, $this->toBase()->insert(...));
+    }
+
+    /**
+     * @param array<array-key, mixed> $values
+     * @param string|null $sequence
+     *
+     * @return int|string
+     */
+    public function insertGetId(array $values, $sequence = null)
+    {
+        return $this->model->aroundInsertStatement(
+            $values,
+            fn(array $values) => $this->toBase()->insertGetId($values, $sequence)
+        );
+    }
+
+    #[\Override]
+    public function update(array $values)
+    {
+        return $this->model->aroundUpdateStatement($this, $values, parent::update(...));
+    }
+
+    #[\Override]
+    public function delete()
+    {
+        return $this->model->aroundDeleteStatement($this, parent::delete(...));
+    }
+
+    #[\Override]
+    public function forceDelete()
+    {
+        return $this->model->aroundDeleteStatement($this, parent::forceDelete(...));
+    }
+
     public function treeCondition(): static
     {
         if ($this->model->isMulti() && ($val = $this->model->treeValue()) !== null) {
@@ -234,24 +282,21 @@ class QueryBuilderV2 extends Builder
             ],
         ];
 
-        if ($boolean === 'or') {
-            $this->orWhere(
-                function (self $query) use ($condition, $model) {
-                    $query->where($condition);
-
-                    if ($query->model->isMulti() && ($treeId = $model->treeValue()) !== null) {
-                        $query->where((string)$model->treeAttribute(), $treeId);
-                    }
-                }
-            );
-
-            return $this->defaultOrder();
+        // The tree of the node asked about, not of this query's model: on a query started from
+        // the class that one is blank, and bounds alone match a node in every tree.
+        if ($model->isMulti() && ($treeId = $model->treeValue()) !== null) {
+            $condition[] = [
+                (string)$model->treeAttribute(),
+                '=',
+                $treeId,
+            ];
         }
 
-        return $this
-            ->where($condition)
-            ->treeCondition()
-            ->defaultOrder();
+        // A closure rather than the array itself: Laravel joins the parts of an array condition
+        // by the same boolean it joins the whole with.
+        $this->where(static fn(self $query) => $query->where($condition), null, null, $boolean);
+
+        return $this->defaultOrder();
     }
 
     public function prev(): static
@@ -465,8 +510,7 @@ class QueryBuilderV2 extends Builder
                 );
             }
 
-            $treeId = end($values);
-            $this->query->where($this->columnWithTbl((string)$this->model->treeAttribute()), $treeId);
+            $this->query->where($this->columnWithTbl((string)$this->model->treeAttribute()), array_last($values));
         }
 
         return $this;
@@ -526,14 +570,7 @@ class QueryBuilderV2 extends Builder
      */
     public function wrappedColumns(): array
     {
-        $grammar = $this->query->getGrammar();
-
-        return array_map(
-            static function ($col) use ($grammar) {
-                return $grammar->wrap($col);
-            },
-            $this->model->getTreeConfig()->columnsNames()
-        );
+        return array_map($this->query->getGrammar()->wrap(...), $this->model->getTreeConfig()->columnsNames());
     }
 
     /**

@@ -12,23 +12,24 @@ $checker = new HealthyChecker(Category::class);
 
 $checker->isBroken();        // bool
 $checker->getTotalErrors();  // int
-$checker->check();           // ['OddnessCheck' => 0, 'DuplicatesCheck' => 2, 'WrongParentCheck' => 0]
+$checker->check();           // ['OddnessCheck' => 0, 'DuplicatesCheck' => 2, …], one entry per check
 ```
 
-## The four checks
+## The checks
 
 | Check | Counts nodes that |
 |---|---|
 | `OddnessCheck` | have an impossible `lft`/`rgt` pair — `lft >= rgt`, or a span of even width |
 | `DuplicatesCheck` | share a bound value with another node in the same tree |
-| `WrongParentCheck` | have a `parent_id` that disagrees with where their bounds place them |
+| `WrongParentCheck` | have a `parent_id` or a level that disagrees with where their bounds place them |
 | `MissingParentCheck` | have a `parent_id` pointing at a row that no longer exists |
-| `RangeCheck` | count the trees whose numbering has holes — bounds vacated and never reclaimed |
-| `RootCheck` | count the trees that do not have exactly one root |
 
-`HealthyChecker` runs all six.
+| Check | Counts trees that |
+|---|---|
+| `RangeCheck` | have holes in the numbering — bounds vacated and never reclaimed |
+| `RootCheck` | do not have exactly one root |
 
-Each runs on its own, and each answers with a count of **nodes**:
+`HealthyChecker` runs all six. Each runs on its own as well:
 
 ```php
 use Fureev\Trees\Healthy\DuplicatesCheck;
@@ -38,15 +39,16 @@ use Fureev\Trees\Healthy\DuplicatesCheck;
 
 > [!NOTE]
 > `WrongParentCheck` compares each node with the parent its `parent_id` names: the parent has to
-> enclose it and sit exactly one level above. A level that does not line up means something is
-> between them, or that the level itself is wrong.
+> enclose it and sit exactly one level above. It also counts how many nodes the bounds put each one
+> inside of, which has to be its level. That finds two nodes that lie astride one another, a node
+> inside one that is not its parent, and a tree whose levels are all off by the same number.
 
 The checks group and join on equality, so they scan rather than compare every node with every
 other. A hundred thousand nodes take about 50 ms.
 
 > [!NOTE]
-> `RangeCheck` and `RootCheck` answer with a count of **trees**, not of nodes — a hole in the
-> numbering and a missing root belong to the tree, and no single node is to blame.
+> The last two count trees because a hole in the numbering and a missing root belong to the tree,
+> and no single node is to blame.
 
 Pass the model itself rather than its class name when it lives on a connection of its own, or
 when `getScopeAttributes()` narrows its queries by attributes the check has to see:
@@ -66,7 +68,8 @@ Category::query()->fixSubTree($node);   // one subtree
 Category::fixMultiTree();         // every tree in the table
 ```
 
-Each returns the number of nodes it changed; `fixMultiTree()` returns one count per tree.
+Each returns the number of nodes it changed; `fixMultiTree()` returns one count per tree. On a
+multi-tree model `fixTree()` without a root repairs every tree, too.
 
 > [!IMPORTANT]
 > Repair rewrites the bounds of every node it touches, so it is still a last resort rather than
@@ -74,9 +77,29 @@ Each returns the number of nodes it changed; `fixMultiTree()` returns one count 
 > longer is untested — an orphan, a cycle of parent links, a tree with no root at all, and
 > several trees at once are all covered.
 
-A node whose parent row is gone, or one caught in a cycle of parent links, is attached to the
-root of the tree being repaired. Neither can be placed from its own link, and the bounds are the
-damage being repaired, so the root is the one place known to be there.
+A node whose parent row is gone is attached to the root of the tree being repaired, and so is one
+node of every cycle of parent links. Neither can be placed from its own link, and the bounds are
+the damage being repaired, so the root is the one place known to be there. Only the node with the
+broken link moves: whatever is below it still has its parent, and stays with it. A tree left with
+no root at all gets one, out of the nodes that lost their parent.
+
+On a multi-tree model a node belongs to the tree its parents lead to. Where `tree_id` says
+otherwise it is `tree_id` that gets corrected, for the node and everything below it, and the trees on
+both sides are repaired. Rows with no tree id are left alone.
+
+A parent that exists is never replaced. If a global scope or `getScopeAttributes()` hides it from the
+model, the repair raises an exception instead of taking it for gone, and writes nothing to that tree.
+It does the same when the scope hides a child of a node it can see: numbered without that child, the
+tree would lie on top of it. Run the repair on a model without the scope then.
+
+The node you pass only says which tree or branch to repair. Its position is read from the row, so it
+may have been loaded before the last write, and changes to it that are not saved are left for you.
+
+`fixSubTree()` picks the branch by its bounds. When they take in a node whose parent is somewhere
+else, the damage is not confined to the branch, and the whole tree is repaired.
+
+Trashed nodes take part like any other. They keep a place in the numbering, so a repair that
+skipped them would hand their bounds to somebody else.
 
 Repair cannot invent what is gone. If `parent_id` points at the wrong node, the rebuild follows
 it, because that link is all it has.

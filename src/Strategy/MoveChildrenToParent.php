@@ -12,6 +12,7 @@ class MoveChildrenToParent implements ChildrenHandler
     /**
      * @param Model&TreeModel $model
      */
+    #[\Override]
     public function handle(Model $model): void
     {
         $model->moveChildrenToParent();

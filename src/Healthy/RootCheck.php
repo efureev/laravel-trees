@@ -14,11 +14,13 @@ use Illuminate\Database\Query\Builder;
  * multi-tree model holds one per tree. Rows written around the package can break either, and
  * two roots whose bounds do not happen to collide slip past every other check.
  *
- * A root is a node with no parent. On a multi-tree model the roots are counted per tree, and a
- * tree with none at all cannot be seen here — it has no rows to group.
+ * A root is a node with no parent. Every row is counted, not the roots alone, or a tree that has
+ * lost its root would have nothing to show for itself. A table with no rows holds no tree, so
+ * there is nothing wrong with it: the sum over nothing is null, and null is not "other than one".
  */
 final readonly class RootCheck extends AbstractCheck
 {
+    #[\Override]
     protected function query(): Builder
     {
         $grammar = $this->model->getQuery()->getGrammar();
@@ -31,8 +33,7 @@ final readonly class RootCheck extends AbstractCheck
 
         $roots = $builder
             ->toBase()
-            ->selectRaw('count(*) as roots')
-            ->whereRaw("$parent is null");
+            ->selectRaw("sum(case when $parent is null then 1 else 0 end) as roots");
 
         if ($tree !== null) {
             $roots->addSelect($tree)->groupBy($tree);

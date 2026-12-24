@@ -103,10 +103,10 @@ class Builder
      */
     public static function attributesForMultiTree(): array
     {
-        $list   = self::attributesForUnoTree();
-        $list[] = new Attribute(AttributeType::Tree);
-
-        return $list;
+        return [
+            ...self::attributesForUnoTree(),
+            new Attribute(AttributeType::Tree),
+        ];
     }
 
     /**
@@ -114,14 +114,14 @@ class Builder
      */
     public function columnsList(): array
     {
-        return array_merge(
+        return array_filter(
             [
                 $this->left(),
                 $this->right(),
                 $this->level(),
                 $this->parent(),
-            ],
-            $this->isMulti() ? [$this->tree()] : []
+                $this->tree(),
+            ]
         );
     }
 
@@ -130,10 +130,7 @@ class Builder
      */
     public function columnsNames(): array
     {
-        return array_map(
-            static fn(Attribute $attribute) => (string)$attribute,
-            $this->columnsList()
-        );
+        return array_map(strval(...), $this->columnsList());
     }
 
     public function isMulti(): bool

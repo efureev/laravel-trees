@@ -181,4 +181,13 @@ class QueryBuilderTest extends AbstractFunctionalTreeTestCase
 
         static::assertCount(1, static::model()->getConnection()->getQueryLog());
     }
+
+    #[Test]
+    public function namesAreQuotedByTheGrammarOfTheConnection(): void
+    {
+        $query = (new Category())->newQuery();
+
+        static::assertSame('"' . (new Category())->getTable() . '"', $query->wrappedTable());
+        static::assertSame('"id"', $query->wrappedKey());
+    }
 }

@@ -5,9 +5,9 @@ declare(strict_types=1);
 namespace Fureev\Trees\Database;
 
 use Fureev\Trees\Config\Builder;
+use Fureev\Trees\Exceptions\InvalidConfigException;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
-use Fureev\Trees\Exceptions\InvalidConfigException;
 
 final readonly class Migrate
 {
@@ -32,7 +32,7 @@ final readonly class Migrate
         }
 
         $builder = $instance->getTreeBuilder();
-        (new self($builder, $table))->buildColumns($excludeTreeCol);
+        new self($builder, $table)->buildColumns($excludeTreeCol);
 
         return $builder;
     }
@@ -119,8 +119,6 @@ final readonly class Migrate
      */
     private function dropTreeColumns(): void
     {
-        foreach ($this->builder->columnsNames() as $column) {
-            $this->table->dropColumn($column);
-        }
+        $this->table->dropColumn($this->builder->columnsNames());
     }
 }

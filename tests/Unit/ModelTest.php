@@ -2,6 +2,7 @@
 
 namespace Fureev\Trees\Tests\Unit;
 
+use Fureev\Trees\Config\Helper;
 use Fureev\Trees\Tests\models\v5\Category;
 use Fureev\Trees\Tests\models\v5\CategoryWithUuid;
 use PHPUnit\Framework\Attributes\Test;
@@ -53,5 +54,19 @@ class ModelTest extends AbstractUnitTestCase
         static::assertEquals('integer', $casts[(string)$model->levelAttribute()]);
 
         static::assertEquals($model->getKeyType(), $casts[(string)$model->parentAttribute()]);
+    }
+
+    #[Test]
+    public function theKeyIsTheOnlyUniqueId(): void
+    {
+        static::assertSame(['id'], (new Category())->uniqueIds());
+    }
+
+    #[Test]
+    public function anObjectHandedToTheFactoryComesBackAsItIs(): void
+    {
+        $model = new Category();
+
+        static::assertSame($model, Helper::instance($model));
     }
 }

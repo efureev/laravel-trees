@@ -2,7 +2,7 @@
 <phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" bootstrap="./tests/bootstrap_test.php"
          backupGlobals="false" colors="true" processIsolation="false" executionOrder="random"
          resolveDependencies="true" stopOnFailure="false"
-         xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/13.0/phpunit.xsd" cacheDirectory=".phpunit.cache"
+         xsi:noNamespaceSchemaLocation="https://schema.phpunit.de/13.4/phpunit.xsd" cacheDirectory=".phpunit.cache"
          backupStaticProperties="false">
     <coverage>
         <report>
@@ -29,6 +29,8 @@
         </exclude>
     </source>
     <php>
+        <!-- The suite takes more than the 128M a bare php.ini allows. -->
+        <ini name="memory_limit" value="512M"/>
         <server name="DATABASE_DEFAULT" value="pgsql"/>
         <server name="DB_DRIVER" value="pgsql"/>
         <!-- DB connection defaults (forge / forge / forge). Real environment variables

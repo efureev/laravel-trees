@@ -1,9 +1,13 @@
-.git
-.idea
-vendor
-coverage
-storage
-.phpunit.cache
-.phpunit.result.cache
-composer.lock
+# Only what the gate reads goes into the image; anything new has to be let in by name.
+*
+!.phpcs.xml
+!composer.json
+!docs/*.md
+!MigrationGuide.md
+!phpstan.neon
+!phpunit.xml
+!Readme.md
+!src
+!tests
 .DS_Store
+**/.DS_Store

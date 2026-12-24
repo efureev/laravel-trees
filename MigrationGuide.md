@@ -1,5 +1,76 @@
 # Migration Guide
 
+## From v7.0 to v7.1
+
+No signature changed and no schema change is needed. Some calls that used to be accepted, and
+broke the tree without a word, raise an exception now. If your code makes one of them, there is
+probably a broken tree in the table already: run `HealthyChecker` before you upgrade, and
+[the repair](./docs/HealthAndFix.md#fixing) if it finds anything.
+
+### Calls that are refused
+
+| Call | Raises |
+|---|---|
+| `setTree($id)->makeRoot()->save()` when that tree has a root | `UniqueRootException` |
+| `insertBefore($root)` or `insertAfter($root)` on an existing node, on a multi-tree model | `UniqueRootException` |
+| moving a node before or after one of its own descendants | `Exception` |
+| `setTree($id)->save()` on a node that is not a root | `Exception` |
+| creating a node with a `parent_id` that names no node, or changing it to one | `NotSupportedException` |
+| `forceDelete()` on a living root whose children are all trashed | `Exception` |
+| `fixTree()` when a global scope hides the parent or a child of a node | `Exception` |
+| `makeGap()` called on the class of a multi-tree model, with no tree named | `TreeNeedValueException` |
+| moving a node whose row has been deleted in the meantime | `ModelNotFoundException` |
+
+All but the last extend `Fureev\Trees\Exceptions\Exception`.
+
+### `parent_id` moves the node
+
+```php
+$node->update(['parent_id' => $parent->getKey()]);
+```
+
+This used to change the column and nothing else, so the bounds went on saying that the node is in
+its old place. It is a move now, the same as `appendTo($parent)->save()`. If you wrote the column
+yourself and called `appendTo()` after it, nothing changes: the explicit call wins.
+
+To write the column alone, for an import that is going to be followed by `fixTree()`, go through a
+query: `Category::query()->whereKey($id)->update(['parent_id' => $parentId])`.
+
+### Listeners see the children
+
+A `deleting` listener registered in `booted()`, and any observer, used to be called when the children
+had already been lifted to the parent, so `$node->children` was empty there. It holds the children
+now, and returning `false` leaves them where they are.
+
+Look for listeners that delete or move the children: one that has had nothing to do so far starts
+doing it.
+
+An `updated` or `deleted` listener is called when the subtree has been moved and the gap has been closed,
+wherever it is registered. It used to depend on whether the package's own listener came first.
+
+### A listener that sets the parent moves the node
+
+A `creating` or `updating` listener that sets `parent_id` used to change the column and nothing else. The
+node goes under that parent now, even if `appendTo()` named another one, and a parent that does not
+exist is refused.
+
+### Statement counts
+
+If your tests count queries: `makeRoot()->save()` on an existing node takes five,
+`setTree($id)->makeRoot()->save()` on a new one two, `removeDescendants()` three. The other numbers
+in [Performance](./docs/Performance.md) are what they were. A model with a `creating`, `updating` or
+`deleting` listener of its own takes one more for the write it listens to.
+
+### The health check sees more
+
+`WrongParentCheck` also counts nodes whose level is not the number of nodes their bounds put them inside
+of. A tree that was reported sound may be reported broken now; it was before, too. `fixTree()` mends it.
+
+### A repair keeps branches together
+
+`fixTree()` attaches a node whose parent is gone to the root of its tree, as before. What hangs
+below that node stays below it, instead of being attached to the root as well.
+
 ## From v6 to v7
 
 Three signatures changed and a number of behaviours did, almost all of them because something

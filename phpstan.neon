@@ -1,5 +1,9 @@
 parameters:
   level: '5'
+  # Анализ сразу для всех поддерживаемых версий, а не для той, на которой запущен PHPStan
+  phpVersion:
+    min: 80500
+    max: 80699
   paths:
     - src
     # - tests

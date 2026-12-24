@@ -44,6 +44,14 @@ $node->delete();
 | Rest of the tree | renumbered | **untouched** |
 
 The node stays exactly where it was in the numbering. Nothing is renumbered, no children move.
+They move when the node is purged with `forceDelete()`: the living and the trashed ones alike are
+lifted to its parent.
+
+A root has no parent to lift them to. A living root with nothing but trashed children refuses to be
+purged; `deleteWithChildren()` takes them along. A trashed root goes without them, because a tree is
+usually purged row by row — `onlyTrashed()->get()->each->forceDelete()`, or `model:prune` — and they
+are next in line. Purge the rest as well, or they stay without a parent.
+The root of a single tree refuses even then: `deleteWithChildren()` on it is the way.
 Only the global scope stops it from showing up in queries.
 
 > [!NOTE]
@@ -109,6 +117,9 @@ can be undone without disturbing older deletions:
 ```php
 $node->restoreWithParents($deletedAt);
 ```
+
+The helpers work off the row as it is now, not off the bounds the model was read with, so a node
+kept in memory while the tree changed around it still brings back its own subtree.
 
 ## Deleting a subtree for real
 

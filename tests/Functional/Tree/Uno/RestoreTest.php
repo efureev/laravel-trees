@@ -7,6 +7,7 @@ namespace Fureev\Trees\Tests\Functional\Tree\Uno;
 use Fureev\Trees\Tests\Functional\AbstractFunctionalTreeTestCase;
 use Fureev\Trees\Tests\models\v5\ArchivedCategory;
 use Fureev\Trees\Tests\models\v5\CustomRestoreCategory;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -137,6 +138,7 @@ class RestoreTest extends AbstractFunctionalTreeTestCase
      * `protected static` is for — and the restore routines then defer to whatever it set.
      */
     #[Test]
+    #[Group('K06')]
     public function theRestoreRoutinesCanBeReplacedByTheModel(): void
     {
         $calls = [];

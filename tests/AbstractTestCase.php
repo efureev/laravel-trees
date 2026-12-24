@@ -14,6 +14,7 @@ use PDO;
  */
 abstract class AbstractTestCase extends TestCase
 {
+    use FailsOnOwnDeprecations;
     use InteractsWithDatabase;
 
     /**
@@ -77,6 +78,8 @@ abstract class AbstractTestCase extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        $this->failOnOwnDeprecations();
 
         $this->artisan('db:wipe');
     }

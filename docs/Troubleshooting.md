@@ -35,13 +35,24 @@ Multi-tree models accept a plain `create()` — the node becomes the root of a n
 
 **Symptom.** Creating a second root fails.
 
-**Cause.** The model is configured as a single tree, which holds exactly one root. Use
-`Builder::defaultMulti()` if you need several — see [Basic Usage](./Basic.md).
+**Cause.** A tree holds exactly one root. On a single-tree model that means one root in the table;
+use `Builder::defaultMulti()` if you need several — see [Basic Usage](./Basic.md). On a multi-tree
+model the tree you named with `setTree()` already has one: pick another id, or leave it out and
+let the package generate it.
+
+Placing a node beside a root, with `insertBefore($root)` or `insertAfter($root)`, asks for a second
+root as well and fails the same way.
 
 ## "Can not move a node as the root when Model is not set to MultiTree"
 
 **Cause.** Promoting an existing node to a root means giving it a tree of its own, which a
 single-tree model has no room for. The operation exists only for multi-trees.
+
+## "Can not change the tree of a node on its own"
+
+**Cause.** `setTree()` was called on a node that is not a root, and then `save()`. A node belongs to
+the tree its parent is in, so the column alone can not move it. Append it to a node of the other
+tree, or call `makeRoot()` to give it the tree to itself.
 
 ## `DeleteRootException`
 
@@ -92,10 +103,10 @@ use Fureev\Trees\Healthy\HealthyChecker;
 $checker = new HealthyChecker(Category::class);
 
 $checker->isBroken();   // bool
-$checker->check();      // ['OddnessCheck' => 0, 'DuplicatesCheck' => 2, 'WrongParentCheck' => 0]
+$checker->check();      // ['OddnessCheck' => 0, 'DuplicatesCheck' => 2, …], one entry per check
 ```
 
-The four checks and what each one finds:
+The checks and what each one finds:
 
 | Check | Finds |
 |---|---|
@@ -109,13 +120,16 @@ The four checks and what each one finds:
 > [!NOTE]
 > `RangeCheck` and `RootCheck` answer with a count of **trees**; the rest count nodes.
 
+## Repairing it
+
+```php
 Category::fixTree();        // single tree
 Category::fixMultiTree();   // every tree in the table
 ```
 
 > [!WARNING]
-> The repair trait carries the author's own note that it has not been verified since v5. Back up
-> first, run it on a copy, and check the result with `HealthyChecker` before trusting it.
+> Repair rewrites the bounds of every node it touches and follows `parent_id` wherever it leads.
+> Back up first, and check the result with `HealthyChecker`.
 
 See [Health Checks and Fixing](./HealthAndFix.md).
 

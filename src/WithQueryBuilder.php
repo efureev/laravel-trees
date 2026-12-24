@@ -13,11 +13,13 @@ use Illuminate\Database\Eloquent\Model;
  */
 trait WithQueryBuilder
 {
+    #[\Override]
     public function newEloquentBuilder($query): QueryBuilderV2
     {
         return new QueryBuilderV2($query);
     }
 
+    #[\Override]
     public function newCollection(array $models = []): Collection
     {
         return new Collection($models);
@@ -81,8 +83,7 @@ trait WithQueryBuilder
      */
     public function isLeaf(): bool
     {
-        $delta = ($this->rightValue() - $this->leftValue());
-        if ($delta === 1) {
+        if (($this->rightValue() - $this->leftValue()) === 1) {
             return true;
         }
 
@@ -90,12 +91,9 @@ trait WithQueryBuilder
             return false;
         }
 
-        if ($this->relationLoaded('children')) {
-            $children = $this->getRelation('children');
-            return $children->count() === 0;
-        }
-
-        return $this->children()->count() === 0;
+        return $this->relationLoaded('children')
+            ? $this->getRelation('children')->isEmpty()
+            : $this->children()->doesntExist();
     }
 
     public function newNestedSetQuery(?string $table = null): QueryBuilderV2
@@ -114,15 +112,9 @@ trait WithQueryBuilder
 
     public function applyNestedSetScope(QueryBuilderV2 $builder, ?string $table = null): QueryBuilderV2
     {
-        if (!$scoped = $this->getScopeAttributes()) {
-            return $builder;
-        }
+        $table = ($table ?: $this->getTable());
 
-        if (!$table) {
-            $table = $this->getTable();
-        }
-
-        foreach ($scoped as $attribute) {
+        foreach ($this->getScopeAttributes() as $attribute) {
             $builder->where("$table.$attribute", '=', $this->getAttributeValue($attribute));
         }
 

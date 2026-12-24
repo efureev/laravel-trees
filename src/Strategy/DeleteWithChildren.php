@@ -13,6 +13,7 @@ class DeleteWithChildren implements DeleteStrategy
     /**
      * @param Model&TreeModel $model
      */
+    #[\Override]
     public function handle(Model $model, bool $forceDelete): mixed
     {
         // A hard delete has to reach soft-deleted descendants too, or they would be
@@ -23,12 +24,8 @@ class DeleteWithChildren implements DeleteStrategy
         /** @var QueryBuilderV2 $query */
         $query = $forceDelete ? $model->newNestedSetQuery() : $model->newQuery();
 
-        return $query
-            ->descendantsQuery(null, true)
-            ->when(
-                $forceDelete,
-                static fn($query) => $query->forceDelete(),
-                static fn($query) => $query->delete(),
-            );
+        $query->descendantsQuery(null, true);
+
+        return $forceDelete ? $query->forceDelete() : $query->delete();
     }
 }

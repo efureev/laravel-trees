@@ -41,6 +41,7 @@ trait UseTree
      *
      * @return array<string>
      */
+    #[\Override]
     public function uniqueIds()
     {
         return [$this->getKeyName()];
@@ -59,7 +60,7 @@ trait UseTree
         ];
 
         $treeAttribute = $this->treeAttribute();
-        if ($treeAttribute) {
+        if ($treeAttribute !== null) {
             $casts[(string)$treeAttribute] = $treeAttribute->type()->toModelCast();
         }
 
@@ -72,7 +73,14 @@ trait UseTree
     public function getTreeBuilder(): Builder
     {
         $builder = static::buildTree();
-        $builder->parent()->setType($this->resolveFieldType());
+        $parent  = $builder->parent();
+        $keyType = $this->resolveFieldType();
+
+        // The key says "an integer" and nothing about its width, so a width the model asked for
+        // stands: a table keyed by `$table->id()` needs a big integer here.
+        if (!$keyType->isInteger() || !$parent->type()->isInteger()) {
+            $parent->setType($keyType);
+        }
 
         return $builder;
     }

@@ -37,6 +37,23 @@ abstract readonly class AbstractCheck
     abstract protected function query(): Builder;
 
     /**
+     * The given columns of every node the model's own queries see: trashed ones included, global
+     * scopes and `getScopeAttributes()` applied.
+     *
+     * With an alias it comes as a derived table to join against. A scope written for the table
+     * name, or for no table at all, means what it says inside of one; put on the join itself it
+     * would name a table that is no longer there, or a column both sides have.
+     *
+     * @param array<int, string> $columns
+     */
+    protected function nodes(array $columns, ?string $alias = null): Builder
+    {
+        $nodes = $this->model->newNestedSetQuery()->toBase()->select($columns);
+
+        return $alias === null ? $nodes : $nodes->newQuery()->fromSub($nodes, $alias);
+    }
+
+    /**
      * The number of nodes this check objects to. Zero means it found nothing.
      */
     public function check(): int

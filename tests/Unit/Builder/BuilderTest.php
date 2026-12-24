@@ -7,8 +7,13 @@ namespace Fureev\Trees\Tests\Unit\Builder;
 use Fureev\Trees\Config\Attribute;
 use Fureev\Trees\Config\AttributeType;
 use Fureev\Trees\Config\Builder;
+use Fureev\Trees\Config\FieldType;
 use Fureev\Trees\Tests\AbstractTestCase;
+use Fureev\Trees\Tests\models\v5\AbstractModel;
+use Fureev\Trees\Tests\models\v5\BigParentCategory;
 use Fureev\Trees\Tests\models\v5\Category;
+use Fureev\Trees\Tests\models\v5\CategoryWithUuid;
+use PHPUnit\Framework\Attributes\Group;
 
 class BuilderTest extends AbstractTestCase
 {
@@ -83,5 +88,20 @@ class BuilderTest extends AbstractTestCase
         static::assertEquals(AttributeType::Parent->value, (string)$config->parent);
         static::assertEquals(AttributeType::Level->value, (string)$config->level);
         static::assertEquals(AttributeType::Tree->value, (string)$config->tree);
+    }
+
+    /**
+     * A default model is keyed by a big integer, and the parent column has to hold its ids. The
+     * width was overwritten with a plain integer whatever the model asked for.
+     */
+    #[Group('F39')]
+    #[Group('fixes')]
+    public function testTheParentColumnKeepsTheIntegerWidthAskedFor(): void
+    {
+        $typeOf = static fn(AbstractModel $model) => $model->getTreeBuilder()->parent()->type();
+
+        static::assertSame(FieldType::UnsignedBigInteger, $typeOf(new BigParentCategory()));
+        static::assertSame(FieldType::UnsignedInteger, $typeOf(new Category()));
+        static::assertSame(FieldType::UUID, $typeOf(new CategoryWithUuid()));
     }
 }

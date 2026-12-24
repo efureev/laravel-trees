@@ -92,8 +92,9 @@ after the migration:
 Category::fixTree();   // rebuild the bounds from parent_id
 ```
 
-That requires `parent_id` to already hold the structure. See
-[Health Checks and Fixing](./HealthAndFix.md), and note the caveat about the repair trait there.
+That requires `parent_id` to already hold the structure. On a multi-tree model the tree column has
+to be filled in as well, and the call is `Category::fixMultiTree()`. See
+[Health Checks and Fixing](./HealthAndFix.md).
 
 ## Related
 

@@ -7,6 +7,7 @@ namespace Fureev\Trees\Tests\Functional\Tree\Multi;
 use Fureev\Trees\Tests\Functional\AbstractFunctionalTreeTestCase;
 use Fureev\Trees\Tests\Functional\Concerns\SeedsLargeTrees;
 use Fureev\Trees\Tests\models\v5\MultiCategory;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -58,6 +59,7 @@ class LargeTreeTest extends AbstractFunctionalTreeTestCase
     }
 
     #[Test]
+    #[Group('K12')]
     public function aMillionNodesAcrossTenTrees(): void
     {
         for ($tree = 1; $tree <= self::TREES; $tree++) {
