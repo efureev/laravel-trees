@@ -29,7 +29,11 @@ final class Table
 
     public function draw(?OutputInterface $output = null): void
     {
-        $this->setOutput($output);
+        // Only when there is none yet: one set beforehand used to be replaced by an empty buffer.
+        if ($output !== null || !isset($this->output)) {
+            $this->setOutput($output);
+        }
+
         $this->render();
     }
 
@@ -70,8 +74,6 @@ final class Table
         return $this;
     }
 
-
-
     protected function render(): void
     {
         $this->driver = Helper::instance($this->driverClass, $this->output);
@@ -81,7 +83,7 @@ final class Table
             $this->addRow($this->collection);
         }
 
-        $this->driver->setFooterTitle('Total nodes: ' . $this->collection->totalCount());
+        $this->driver->setFooterTitle('Total nodes: ' . ($this->collection?->totalCount() ?? 0));
         $this->driver->render();
     }
 
@@ -98,7 +100,7 @@ final class Table
     {
         return [
             ...array_values($this->requiredColumnNames()),
-            ... $this->getExtraColumnLabel(),
+            ...$this->getExtraColumnLabel(),
         ];
     }
 
@@ -123,14 +125,17 @@ final class Table
 
     protected function requiredColumnNames(): array
     {
-        return array_merge($this->showLevel ? ['level' => 'Level'] : [], ['id' => 'ID']);
+        $columns = [
+            'level' => 'Level',
+            'id'    => 'ID',
+        ];
+
+        return $this->showLevel ? $columns : array_diff_key($columns, ['level' => true]);
     }
 
     protected function getColumnValues(Model $node): array
     {
-        $cols = $this->getExtraColumnNames();
-
-        return array_map(static fn($col) => $node->$col, $cols);
+        return array_map(static fn(string $column) => $node->$column, $this->getExtraColumnNames());
     }
 
     /**
@@ -150,13 +155,11 @@ final class Table
         $hasChildren = !$children->isEmpty();
         $sign        = $hasChildren ? '+' : '-';
 
-        return array_merge(
-            $this->showLevel ? [$level] : [],
-            [
-                "$indentation $sign $id",
-                ...$values,
-            ]
-        );
+        return [
+            ...($this->showLevel ? [$level] : []),
+            "$indentation $sign $id",
+            ...$values,
+        ];
     }
 
     private function addRow(Collection $tree): void
@@ -190,8 +193,7 @@ final class Table
      */
     public static function fromQuery(QueryBuilderV2 $query): self
     {
-        return (new self())
-            ->setCollection($query->get()->toTree());
+        return new self()->setCollection($query->get()->toTree());
     }
 
     public static function fromModel(Model $model): self
@@ -205,7 +207,6 @@ final class Table
 
     public static function fromTree(Collection $collection): self
     {
-        return (new self())
-            ->setCollection($collection);
+        return new self()->setCollection($collection);
     }
 }

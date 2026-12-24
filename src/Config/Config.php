@@ -28,16 +28,14 @@ final readonly class Config
      */
     public function columnsList(): array
     {
-        $tree = $this->tree;
-
-        return array_merge(
+        return array_filter(
             [
                 $this->left,
                 $this->right,
                 $this->level,
                 $this->parent,
-            ],
-            $tree !== null ? [$tree] : []
+                $this->tree,
+            ]
         );
     }
 
@@ -46,9 +44,6 @@ final readonly class Config
      */
     public function columnsNames(): array
     {
-        return array_map(
-            static fn(Attribute $attribute) => (string)$attribute,
-            $this->columnsList()
-        );
+        return array_map(strval(...), $this->columnsList());
     }
 }

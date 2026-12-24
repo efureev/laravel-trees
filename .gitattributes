@@ -1,13 +1,15 @@
 # Path-based git attributes
 # https://www.kernel.org/pub/software/scm/git/docs/gitattributes.html
 
-# Ignore all tests and documentation with "export-ignore".
-/tests              export-ignore
-/.github            export-ignore
-.phpcs.xml          export-ignore
+# Leave everything but the library itself out of the Composer distribution.
+/.docker            export-ignore
+/.dockerignore      export-ignore
 /.gitattributes     export-ignore
+/.github            export-ignore
 /.gitignore         export-ignore
-/.scrutinizer.yml   export-ignore
-/.styleci.yml       export-ignore
-/phpunit.xml        export-ignore
+/.phpcs.xml         export-ignore
+/docker-compose.yml export-ignore
 /docs               export-ignore
+/phpstan.neon       export-ignore
+/phpunit.xml        export-ignore
+/tests              export-ignore

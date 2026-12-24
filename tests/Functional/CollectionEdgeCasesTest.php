@@ -8,6 +8,7 @@ use Fureev\Trees\Collection;
 use Fureev\Trees\Exceptions\Exception;
 use Fureev\Trees\Tests\models\v5\Category;
 use Fureev\Trees\Tests\models\v5\NonTreeModel;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -76,5 +77,29 @@ class CollectionEdgeCasesTest extends AbstractFunctionalTreeTestCase
         $this->expectExceptionMessage('Model should be a Tree Node');
 
         $collection->linkNodes();
+    }
+
+    /**
+     * Breadcrumbs fetch the ancestors that are missing. On a collection linked beforehand those
+     * joined the list without being linked, so the path stopped at its first node.
+     */
+    #[Test]
+    #[Group('F40')]
+    #[Group('fixes')]
+    public function breadcrumbsLinkTheNodesTheyFetched(): void
+    {
+        /** @var Category $root */
+        $root = static::model(['title' => 'root']);
+        $root->makeRoot()->save();
+
+        /** @var Category $child */
+        $child = static::model(['title' => 'child']);
+        $child->appendTo($root->refresh())->save();
+
+        $path = Category::query()->whereKey($child->getKey())->get()->linkNodes()->toBreadcrumbs();
+
+        static::assertSame(['root'], $path->pluck('title')->all());
+        static::assertTrue($path->first()->relationLoaded('children'));
+        static::assertSame(['child'], $path->first()->children->pluck('title')->all());
     }
 }

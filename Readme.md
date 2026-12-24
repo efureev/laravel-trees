@@ -5,7 +5,7 @@
 # Laravel Tree Structure
 
 ![PHP Laravel Package](https://github.com/efureev/laravel-trees/workflows/PHP%20Laravel%20Package/badge.svg?branch=master)
-![PHP Version](https://img.shields.io/badge/php-8.5-blue.svg)
+![PHP Version](https://img.shields.io/badge/php-8.5%20%7C%208.6-blue.svg)
 ![Laravel Version](https://img.shields.io/badge/Laravel-13.*-red.svg)
 [![Total Downloads](https://poser.pugx.org/efureev/laravel-trees/downloads)](https://packagist.org/packages/efureev/laravel-trees)
 [![License](https://poser.pugx.org/efureev/laravel-trees/license)](https://packagist.org/packages/efureev/laravel-trees)
@@ -61,7 +61,7 @@ NSM shows good performance when:
 
 ## Requirements
 
-- PHP: >= 8.5
+- PHP: >= 8.5 (tested on 8.5 and 8.6)
 - Laravel: >= 13.0
 
 It is highly recommended to use a database that supports transactions (like PostgreSQL) to protect tree structures from
@@ -92,6 +92,7 @@ composer require efureev/laravel-trees
 - [Troubleshooting](./docs/Troubleshooting.md)
 - [API Reference](./docs/ApiReference.md)
 - [Use Cases](./docs/UseCases.md)
+- [Use Case Matrix](./docs/UseCaseMatrix.md)
 - [Performance](./docs/Performance.md)
 - [Limitations](./docs/Limitations.md)
 
@@ -102,7 +103,14 @@ The test suite runs against PostgreSQL. If you don't have PostgreSQL installed l
 
 ```shell
 # Run the whole test suite inside Docker (spins up PostgreSQL 18 automatically)
-composer test:docker
+composer test:docker       # on PHP 8.5, then on PHP 8.6
+composer test:docker:8.6   # on one of them
+```
+
+The lowest versions of the dependencies the package allows are a build argument away:
+
+```shell
+DEPENDENCIES=lowest composer test:docker:8.5
 ```
 
 Or run the tests directly against an available PostgreSQL instance:
@@ -119,8 +127,12 @@ DB_HOST=localhost DB_PORT=5432 DB_DATABASE=forge DB_USERNAME=forge DB_PASSWORD=f
 PHPStan, PHPCS, PHPUnit.
 
 ```shell
-composer gate:docker   # inside Docker, PostgreSQL included
-composer gate          # against a PostgreSQL you already have running
+composer gate:docker       # inside Docker, PostgreSQL included, on PHP 8.5 and 8.6
+composer gate:docker:8.5   # on one of them
+composer gate              # against a PostgreSQL you already have running
 ```
 
 The individual steps are `composer phpstan`, `composer phpcs` and `composer test`.
+
+`composer test-cover:docker` writes a coverage report to `storage/coverage`. It runs on PHP 8.5 only:
+the coverage driver does not support 8.6 yet.

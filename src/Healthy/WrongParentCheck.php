@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Fureev\Trees\Healthy;
 
-use Fureev\Trees\QueryBuilderV2;
 use Illuminate\Database\Query\Builder;
 
 /**
@@ -15,56 +14,75 @@ use Illuminate\Database\Query\Builder;
  * and quadratic from there. It also counted (child, parent, intermediate) triples rather than
  * nodes, so the same single defect scored higher on a bigger tree.
  *
- * Two things make a parent wrong. It may not enclose the child at all, which is what the old
- * check looked for. Or it may enclose it from too far away — something sits between them — and
- * that is a level apart rather than a third row to find: an immediate parent is exactly one
- * level up. Reading it off the level also catches a corrupted `lvl`, which the old check could
- * not see, and needs no third node to exist, which the old one did.
+ * Three things make a parent wrong. It may not enclose the child at all, which is what the old
+ * check looked for. It may be another number of levels up than one, which catches a corrupted `lvl`.
+ * Or the bounds may put the child somewhere else than the parent and the level say: inside a node
+ * that is no ancestor of it, or astride one. Every node is inside as many others as its level says,
+ * the root inside none, so walking the bounds in order and counting the open ones finds that in one
+ * pass, whichever node is in the way.
  */
 final readonly class WrongParentCheck extends AbstractCheck
 {
+    #[\Override]
     protected function query(): Builder
     {
+        $keyName = $this->model->getKeyName();
+        $config  = $this->model->getTreeConfig();
+        $columns = $config->columnsNames();
         $grammar = $this->model->getQuery()->getGrammar();
 
-        $table   = $this->model->wrappedTable();
-        $keyName = $this->model->wrappedKey();
-        $parent  = $grammar->wrap((string)$this->model->parentAttribute());
+        $left   = (string)$config->left;
+        $right  = (string)$config->right;
+        $parent = (string)$config->parent;
 
-        $childAlias  = 'c';
-        $parentAlias = 'p';
+        $childLevel  = $grammar->wrap("c.$config->level");
+        $parentLevel = $grammar->wrap("p.$config->level");
 
-        $waChild  = $grammar->wrapTable($childAlias);
-        $waParent = $grammar->wrapTable($parentAlias);
+        return $this->nodes([$keyName, ...$columns], 'c')
+            ->joinSub($this->depths(), 'd', 'd.node', '=', "c.$keyName")
+            ->leftJoinSub($this->nodes([$keyName, ...$columns]), 'p', "p.$keyName", '=', "c.$parent")
+            ->where(
+                static function (Builder $query) use ($left, $right, $childLevel, $parentLevel, $config) {
+                    $query
+                        ->whereColumn("p.$left", '>=', "c.$left")
+                        ->orWhereColumn("c.$right", '>=', "p.$right")
+                        ->orWhereRaw("$childLevel <> $parentLevel + 1")
+                        ->orWhereRaw("$childLevel <> d.depth");
 
-        /** @var QueryBuilderV2 $query */
-        $query = $this->model->newNestedSetQuery($childAlias);
-
-        [
-            $lft,
-            $rgt,
-            $lvl,
-        ] = $query->wrappedColumns();
-
-        $isMulti = $this->model->isMulti();
-
-        $query
-            ->toBase()
-            ->from($this->model->getQuery()->raw("$table as $waChild, $table as $waParent"))
-            ->whereRaw("$waChild.$parent = $waParent.$keyName")
-            ->whereNested(
-                function (Builder $inner) use ($waChild, $waParent, $lft, $rgt, $lvl, $isMulti, $grammar) {
-                    $inner
-                        ->whereRaw("not ($waParent.$lft < $waChild.$lft and $waChild.$rgt < $waParent.$rgt)")
-                        ->orWhereRaw("$waChild.$lvl <> $waParent.$lvl + 1");
-
-                    if ($isMulti) {
-                        $tree = $grammar->wrap((string)$this->model->treeAttribute());
-                        $inner->orWhereRaw("$waChild.$tree <> $waParent.$tree");
+                    if ($config->isMulti()) {
+                        $query->orWhereColumn("c.$config->tree", '<>', "p.$config->tree");
                     }
                 }
+            )
+            // A parent that is not there is what MissingParentCheck counts.
+            ->where(
+                static fn(Builder $query) => $query->whereNotNull("p.$keyName")->orWhereNull("c.$parent")
             );
+    }
 
-        return $this->model->applyNestedSetScope($query, $parentAlias)->getQuery();
+    /**
+     * How many nodes each one is inside of, going by the bounds alone: (node, depth).
+     */
+    private function depths(): Builder
+    {
+        $config = $this->model->getTreeConfig();
+        $bounds = fn(string $column, int $step) => $this->nodes(
+            array_filter(
+                [
+                    $this->model->getKeyName() . ' as node',
+                    "$column as bound",
+                    $config->isMulti() ? "$config->tree as tree" : null,
+                ]
+            )
+        )->selectRaw("$step as step");
+
+        $partition = $config->isMulti() ? 'partition by b.tree ' : '';
+
+        $open = $this->nodes([])->newQuery()
+            ->fromSub($bounds((string)$config->left, 1)->unionAll($bounds((string)$config->right, -1)), 'b')
+            ->select(['b.node', 'b.step'])
+            ->selectRaw("sum(b.step) over ({$partition}order by b.bound, b.step) - 1 as depth");
+
+        return $open->newQuery()->fromSub($open, 'o')->where('o.step', 1)->select(['o.node', 'o.depth']);
     }
 }

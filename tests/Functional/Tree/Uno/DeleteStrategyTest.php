@@ -8,6 +8,7 @@ use Fureev\Trees\Exceptions\DeletedNodeHasChildrenException;
 use Fureev\Trees\Healthy\HealthyChecker;
 use Fureev\Trees\Tests\Functional\AbstractFunctionalTreeTestCase;
 use Fureev\Trees\Tests\models\v5\StrictCategory;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -29,6 +30,7 @@ class DeleteStrategyTest extends AbstractFunctionalTreeTestCase
      * MoveChildrenToParent, so this model refuses the delete rather than re-parenting.
      */
     #[Test]
+    #[Group('K01')]
     public function aCustomChildrenHandlerReplacesTheDefault(): void
     {
         /** @var StrictCategory $root */

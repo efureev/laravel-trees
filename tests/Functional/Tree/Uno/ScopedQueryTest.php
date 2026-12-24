@@ -6,6 +6,7 @@ namespace Fureev\Trees\Tests\Functional\Tree\Uno;
 
 use Fureev\Trees\Tests\Functional\AbstractFunctionalTreeTestCase;
 use Fureev\Trees\Tests\models\v5\ScopedCategory;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -24,6 +25,7 @@ class ScopedQueryTest extends AbstractFunctionalTreeTestCase
     }
 
     #[Test]
+    #[Group('K08')]
     public function theScopeAttributeReachesTheQuery(): void
     {
         /** @var ScopedCategory $root */
@@ -47,5 +49,28 @@ class ScopedQueryTest extends AbstractFunctionalTreeTestCase
         $sql = $root->refresh()->newNestedSetQuery('aliased')->toSql();
 
         static::assertStringContainsString('"aliased"."path"', $sql);
+    }
+
+    /**
+     * The scope attribute may be filled in by a `creating` listener, after the package looked for
+     * the parent. The parent is found by its key alone.
+     */
+    #[Test]
+    #[Group('K08')]
+    public function aNodeIsCreatedByParentIdBeforeItsScopeIsFilledIn(): void
+    {
+        $root = new ScopedCategory(['title' => 'root', 'path' => 'x']);
+        $root->makeRoot()->save();
+
+        ScopedCategory::creating(
+            static function (ScopedCategory $node) {
+                $node->path ??= 'x';
+            }
+        );
+
+        $node = $root->children()->create(['title' => 'node']);
+
+        static::assertSame([2, 3], [$node->leftValue(), $node->rightValue()]);
+        static::assertSame('x', $node->path);
     }
 }

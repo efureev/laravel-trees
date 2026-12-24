@@ -23,6 +23,7 @@ use Illuminate\Database\Query\Builder;
  */
 final readonly class RangeCheck extends AbstractCheck
 {
+    #[\Override]
     protected function query(): Builder
     {
         $grammar = $this->model->getQuery()->getGrammar();

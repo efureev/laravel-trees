@@ -6,8 +6,10 @@ namespace Fureev\Trees\Generators;
 
 use Fureev\Trees\Config\Attribute;
 use Fureev\Trees\Config\FieldType;
+use Fureev\Trees\Config\Helper;
 use Fureev\Trees\Exceptions\Exception;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Str;
 use Symfony\Component\Uid\Uuid;
 
@@ -24,6 +26,7 @@ final readonly class TreeIdGenerator implements GeneratorTreeIdContract
      * @return string|int The generated ID (integer for numeric types, string for UUID)
      * @throws Exception When the ID type is not supported
      */
+    #[\Override]
     public function generateId(Model $model): string|int
     {
         $fieldType = $this->attribute->type();
@@ -44,10 +47,12 @@ final readonly class TreeIdGenerator implements GeneratorTreeIdContract
      */
     private function generateMaxId(Model $model): int
     {
-        $treeAttribute = (string)$this->attribute;
-        $maxId         = (int)$model->newQuery()->max($treeAttribute);
+        // A trashed tree still holds its id: handing it out again puts two trees in one.
+        $query = Helper::isModelSoftDeletable($model)
+            ? $model->newQuery()->withoutGlobalScope(SoftDeletingScope::class)
+            : $model->newQuery();
 
-        return ($maxId + 1);
+        return ((int)$query->max((string)$this->attribute) + 1);
     }
 
     /**
@@ -67,6 +72,6 @@ final readonly class TreeIdGenerator implements GeneratorTreeIdContract
      */
     private function generateUlid(): string
     {
-        return strtolower((string)Str::ulid());
+        return Str::ulid() |> strval(...) |> strtolower(...);
     }
 }

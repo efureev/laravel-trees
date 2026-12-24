@@ -20,6 +20,7 @@ class DescendantsRelation extends BaseRelation
     /**
      * Set the base constraints on the relation query.
      */
+    #[\Override]
     public function addConstraints(): void
     {
         if (!static::$constraints) {
@@ -31,11 +32,13 @@ class DescendantsRelation extends BaseRelation
         $this->query->whereDescendantOf($this->parent)->applyNestedSetScope()->defaultOrder();
     }
 
+    #[\Override]
     protected function addEagerConstraint(QueryBuilderV2 $query, Model $model): void
     {
         $query->whereDescendantOf($model, 'or');
     }
 
+    #[\Override]
     protected function matches(Model $model, Model $related): bool
     {
         if (!Helper::isTreeNode($model) || !Helper::isTreeNode($related)) {
@@ -45,6 +48,7 @@ class DescendantsRelation extends BaseRelation
         return $related->isChildOf($model);
     }
 
+    #[\Override]
     protected function addExistenceConstraint(Builder $query, string $hash, string $parentTable): void
     {
         $lft = (string)$this->parent->leftAttribute();

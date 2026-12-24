@@ -18,30 +18,24 @@ enum FieldType: string
 
     public function isInteger(): bool
     {
-        return $this === self::UnsignedSmallInteger ||
-            $this === self::UnsignedMediumInteger ||
-            $this === self::UnsignedBigInteger ||
-            $this === self::UnsignedInteger;
+        return match ($this) {
+            self::UUID, self::ULID => false,
+            default                => true,
+        };
     }
 
     public static function fromString(string $value): self
     {
-        return match (true) {
-            $value === 'int' => self::UnsignedInteger,
-            $value === 'uuid' => self::UUID,
-            $value === 'ulid' => self::ULID,
-            $value === 'string' => self::UUID,
-            default => throw new Exception("Invalid type: $value"),
+        return match ($value) {
+            'int'            => self::UnsignedInteger,
+            'uuid', 'string' => self::UUID,
+            'ulid'           => self::ULID,
+            default          => throw new Exception("Invalid type: $value"),
         };
     }
 
     public function toModelCast(): string
     {
-        return match (true) {
-            $this->isInteger() => 'integer',
-            $this === self::UUID => 'string',
-            $this === self::ULID => 'string',
-            default => 'string',
-        };
+        return $this->isInteger() ? 'integer' : 'string';
     }
 }

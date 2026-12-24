@@ -6,9 +6,12 @@ namespace Fureev\Trees\Tests\Functional\Tree\Uno;
 
 use Fureev\Trees\Exceptions\DeletedNodeHasChildrenException;
 use Fureev\Trees\Exceptions\NotSupportedException;
+use Fureev\Trees\Healthy\HealthyChecker;
 use Fureev\Trees\Tests\Functional\AbstractFunctionalTreeTestCase;
 use Fureev\Trees\Tests\models\v5\Category;
 use Fureev\Trees\Tests\models\v5\RefusingCategory;
+use Fureev\Trees\Tests\models\v5\RenamedParametersCategory;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -44,6 +47,7 @@ class ExtensionPointsTest extends AbstractFunctionalTreeTestCase
      * reaches a column.
      */
     #[Test]
+    #[Group('K05')]
     public function setRootAttributeMakesAPlainSaveCreateTheRoot(): void
     {
         $node = new Category(['title' => 'via _setRoot']);
@@ -66,6 +70,7 @@ class ExtensionPointsTest extends AbstractFunctionalTreeTestCase
      * An override does: throwing from it aborts the delete.
      */
     #[Test]
+    #[Group('K04')]
     public function theDeletingHookCanRefuseTheDelete(): void
     {
         /** @var RefusingCategory $root */
@@ -88,5 +93,25 @@ class ExtensionPointsTest extends AbstractFunctionalTreeTestCase
         }
 
         static::assertSame(3, RefusingCategory::query()->count());
+    }
+
+    /**
+     * Parameter names of an overriding method are the application's own business.
+     */
+    #[Test]
+    public function boundWritersMayNameTheirParametersDifferently(): void
+    {
+        RenamedParametersCategory::$calls = [];
+
+        $root = new RenamedParametersCategory(['title' => 'root']);
+        $root->makeRoot()->save();
+        $a = new RenamedParametersCategory(['title' => 'a']);
+        $a->appendTo($root)->save();
+        $b = new RenamedParametersCategory(['title' => 'b']);
+        $b->appendTo($root)->save();
+        $b->appendTo($a)->save();
+
+        static::assertSame(['insert', 'insert', 'move'], RenamedParametersCategory::$calls);
+        static::assertSame([], array_filter((new HealthyChecker(RenamedParametersCategory::class))->check()));
     }
 }

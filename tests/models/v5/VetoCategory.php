@@ -25,4 +25,13 @@ class VetoCategory extends AbstractModel
         static::deleting(static fn() => static::$veto ? false : null);
         static::restoring(static fn() => static::$veto ? false : null);
     }
+
+    /**
+     * Had to be spelled out before the repair became part of the package's own builder, and still
+     * is, so that the tests on this model can be run against 7.0.0.
+     */
+    public function newEloquentBuilder($query): FixingQueryBuilder
+    {
+        return new FixingQueryBuilder($query);
+    }
 }

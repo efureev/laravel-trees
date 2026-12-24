@@ -8,6 +8,7 @@ use Fureev\Trees\Tests\Functional\Concerns\SeedsLargeTrees;
 use Fureev\Trees\Table;
 use Fureev\Trees\Tests\Functional\AbstractFunctionalTreeTestCase;
 use Fureev\Trees\Tests\models\v5\Category;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use Symfony\Component\Console\Output\NullOutput;
 
@@ -182,6 +183,7 @@ class LargeTreeTest extends AbstractFunctionalTreeTestCase
      * The shift has to reach every row after the insertion point, not the first page of them.
      */
     #[Test]
+    #[Group('K12')]
     public function theShiftReachesTheFarEndOfALargeTree(): void
     {
         $this->seedWideTree(self::WIDE);
@@ -223,6 +225,7 @@ class LargeTreeTest extends AbstractFunctionalTreeTestCase
      * problem in the thousands.
      */
     #[Test]
+    #[Group('K12')]
     public function aDeepChainIsWalkedWithoutRunningOutOfStack(): void
     {
         $this->seedDeepChain(self::DEEP);

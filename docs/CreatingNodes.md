@@ -33,6 +33,8 @@ To choose the tree id instead of having one generated:
 Category::make($attributes)->setTree($tenantId)->makeRoot()->save();
 ```
 
+A tree holds one root, so an id that is taken raises `UniqueRootException`.
+
 ## Everything else
 
 Every non-root node is positioned relative to an existing one. Four ways, differing in where the
@@ -45,7 +47,15 @@ new node lands:
 | `insertBefore($sibling)` | a **sibling** | directly before it, same parent |
 | `insertAfter($sibling)` | a **sibling** | directly after it, same parent |
 
-Applied one after another to the same tree:
+A `parent_id` among the attributes works as `appendTo()`:
+
+```php
+Category::create(['title' => 'Phones', 'parent_id' => $parent->getKey()]);
+```
+
+It has to name an existing node, or `NotSupportedException` is raised.
+
+The four methods applied one after another to the same tree:
 
 ```php
 $b->appendTo($root)->save();        // root, B

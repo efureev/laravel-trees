@@ -22,12 +22,12 @@
         "illuminate/events": "^13.0"
     },
     "require-dev": {
-        "ergebnis/composer-normalize": "^2.52",
-        "orchestra/testbench": "^11.2",
-        "phpstan/phpstan": "^2.2",
-        "phpunit/phpunit": "^13.3",
+        "ergebnis/composer-normalize": "^2.59",
+        "orchestra/testbench": "^11.5",
+        "phpstan/phpstan": "^2.4",
+        "phpunit/phpunit": "^13.4",
         "squizlabs/php_codesniffer": "^4.0",
-        "symfony/var-dumper": "^8.1"
+        "symfony/var-dumper": "^8.2"
     },
     "autoload": {
         "psr-4": {
@@ -52,14 +52,49 @@
             "@phpcs",
             "@phpunit"
         ],
-        "gate:docker": "docker compose up --build --abort-on-container-exit --exit-code-from gate gate",
+        "gate:docker": [
+            "@gate:docker:8.5",
+            "@gate:docker:8.6"
+        ],
+        "gate:docker:8.5": [
+            "Composer\\Config::disableProcessTimeout",
+            "@putenv PHP_VERSION=8.5",
+            "@putenv COMPOSE_PROJECT_NAME=laravel-trees-php85",
+            "docker compose up --build --abort-on-container-exit --exit-code-from gate gate; status=$?; docker compose down --volumes; exit $status"
+        ],
+        "gate:docker:8.6": [
+            "Composer\\Config::disableProcessTimeout",
+            "@putenv PHP_VERSION=8.6",
+            "@putenv COMPOSE_PROJECT_NAME=laravel-trees-php86",
+            "docker compose up --build --abort-on-container-exit --exit-code-from gate gate; status=$?; docker compose down --volumes; exit $status"
+        ],
         "phpcs": "@php ./vendor/bin/phpcs",
         "phpstan": "@php ./vendor/bin/phpstan analyze -c phpstan.neon --no-progress --ansi",
         "phpunit": "@php ./vendor/bin/phpunit --no-coverage --testdox --colors=always",
         "phpunit-cover": "@php ./vendor/bin/phpunit --coverage-clover ./storage/coverage/clover.xml",
         "test": "@phpunit",
         "test-cover": "@phpunit-cover",
-        "test:docker": "docker compose up --build --abort-on-container-exit --exit-code-from app app",
-        "test-cover:docker": "docker compose up --build --abort-on-container-exit --exit-code-from coverage coverage"
+        "test-cover:docker": [
+            "Composer\\Config::disableProcessTimeout",
+            "@putenv PHP_VERSION=8.5",
+            "@putenv COMPOSE_PROJECT_NAME=laravel-trees-php85",
+            "docker compose up --build --abort-on-container-exit --exit-code-from coverage coverage; status=$?; docker compose down --volumes; exit $status"
+        ],
+        "test:docker": [
+            "@test:docker:8.5",
+            "@test:docker:8.6"
+        ],
+        "test:docker:8.5": [
+            "Composer\\Config::disableProcessTimeout",
+            "@putenv PHP_VERSION=8.5",
+            "@putenv COMPOSE_PROJECT_NAME=laravel-trees-php85",
+            "docker compose up --build --abort-on-container-exit --exit-code-from app app; status=$?; docker compose down --volumes; exit $status"
+        ],
+        "test:docker:8.6": [
+            "Composer\\Config::disableProcessTimeout",
+            "@putenv PHP_VERSION=8.6",
+            "@putenv COMPOSE_PROJECT_NAME=laravel-trees-php86",
+            "docker compose up --build --abort-on-container-exit --exit-code-from app app; status=$?; docker compose down --volumes; exit $status"
+        ]
     }
 }

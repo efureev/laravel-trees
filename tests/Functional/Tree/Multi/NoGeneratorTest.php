@@ -7,6 +7,7 @@ namespace Fureev\Trees\Tests\Functional\Tree\Multi;
 use Fureev\Trees\Exceptions\TreeNeedValueException;
 use Fureev\Trees\Tests\Functional\AbstractFunctionalTreeTestCase;
 use Fureev\Trees\Tests\models\v5\NoGeneratorCategory;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -24,6 +25,7 @@ class NoGeneratorTest extends AbstractFunctionalTreeTestCase
     }
 
     #[Test]
+    #[Group('K07')]
     public function aRootWithoutATreeIdIsRefused(): void
     {
         $this->expectException(TreeNeedValueException::class);
@@ -32,6 +34,7 @@ class NoGeneratorTest extends AbstractFunctionalTreeTestCase
     }
 
     #[Test]
+    #[Group('K07')]
     public function aRootWithAnExplicitTreeIdIsAccepted(): void
     {
         /** @var NoGeneratorCategory $root */

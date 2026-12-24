@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fureev\Trees\Contracts;
 
+use Closure;
 use Fureev\Trees\Collection;
 use Fureev\Trees\Config\Attribute;
 use Fureev\Trees\Config\Builder as TreeBuilder;
@@ -11,6 +12,7 @@ use Fureev\Trees\Config\Config;
 use Fureev\Trees\QueryBuilderV2;
 use Fureev\Trees\Relations\AncestorsRelation;
 use Fureev\Trees\Relations\DescendantsRelation;
+use Illuminate\Database\Eloquent\Builder as EloquentBuilder;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -193,6 +195,27 @@ interface TreeModel
     public function beforeRestore(): void;
 
     public function afterRestore(): void;
+
+    // The same, wired by the query builder
+
+    /**
+     * @param array<array-key, mixed> $values
+     * @param Closure(array<array-key, mixed>): mixed $insert
+     */
+    public function aroundInsertStatement(array $values, Closure $insert): mixed;
+
+    /**
+     * @param EloquentBuilder<Model> $query
+     * @param array<array-key, mixed> $values
+     * @param Closure(array<array-key, mixed>): mixed $update
+     */
+    public function aroundUpdateStatement(EloquentBuilder $query, array $values, Closure $update): mixed;
+
+    /**
+     * @param EloquentBuilder<Model> $query
+     * @param Closure(): mixed $delete
+     */
+    public function aroundDeleteStatement(EloquentBuilder $query, Closure $delete): mixed;
 
     public function trace(): array;
 }

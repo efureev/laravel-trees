@@ -11,6 +11,9 @@
 | [Concurrency](#there-is-no-locking) | No locking. Two parallel moves can corrupt a tree |
 | [Write cost](#writes-touch-half-the-tree) | Insert, move and delete shift the bounds of everything after them |
 | [Deleting](#never-delete-through-a-query) | A query-level `delete()` breaks the tree, permanently |
+| [Quiet writes](#quiet-writes-go-past-the-tree) | `saveQuietly()`, `deleteQuietly()` and `withoutEvents()` switch the package off |
+| [Global scopes](#a-global-scope-hides-nodes-from-writes) | A write does not shift the nodes a scope hides |
+| [Timestamps](#a-write-stamps-every-node-it-shifts) | `updated_at` changes on every node that is renumbered |
 | [Single trees](#a-single-tree-holds-exactly-one-root) | One root only; a node cannot be promoted to a root |
 | [Soft deletes](#a-trashed-node-keeps-its-place) | A trashed node keeps its bounds and its place |
 | [Databases](#postgresql-is-the-tested-database) | Tested on PostgreSQL only |
@@ -99,6 +102,40 @@ Category::query()->findOrFail($id)->delete();
 
 To remove a node together with everything under it, use `deleteWithChildren()`.
 
+## Quiet writes go past the tree
+
+The bookkeeping hangs on the events of the model, and Laravel has several ways of not firing them.
+
+| Call | What becomes of the tree |
+|---|---|
+| `deleteQuietly()`, `forceDeleteQuietly()` | the row goes, a hole stays, the children have no parent |
+| `saveQuietly()` with a changed `parent_id` | the column is written, the node stays where it was |
+| `saveQuietly()` after `appendTo()` and the like | nothing moves; a new node is refused by the database |
+| `withoutEvents()`, a seeder with `WithoutModelEvents` | the same for everything inside |
+
+`Category::fixTree()` puts the bounds right afterwards, going by `parent_id`.
+
+## A global scope hides nodes from writes
+
+The queries that shift the bounds carry the global scopes of the model, except the one of
+`SoftDeletes`. This is right for a scope that keeps separate trees apart, a tenant each with a tree of
+its own. It breaks the tree when the scope hides **some nodes of a tree** and shows the others: the
+hidden ones keep their numbers while the rest move.
+
+| Scope | Works |
+|---|---|
+| Hides or shows a tree as a whole | yes |
+| Hides nodes inside a tree: drafts, another author's | no — filter in the queries that read instead |
+
+The repair notices this and refuses, see [Health Checks and Fixing](./HealthAndFix.md#fixing).
+
+## A write stamps every node it shifts
+
+Shifting the bounds goes through an Eloquent query, so on a model with timestamps every node
+that is renumbered gets a new `updated_at`, not only the one you saved. Do not build a cache key, a
+sitemap or an incremental export on `updated_at` of a node. Keep a column of your own for the moment
+its content changed.
+
 ## A single tree holds exactly one root
 
 With a single-tree model, creating a second root raises `UniqueRootException`, and the first one
@@ -125,7 +162,10 @@ That has consequences worth knowing:
 - the bounds of a trashed node keep shifting along with the rest of the tree, so restoring it
   puts it back in the right place;
 - `deleteWithChildren()` on a soft-deleting model removes the subtree for real when forced, and
-  that does take trashed descendants with it.
+  that does take trashed descendants with it;
+- a tree trashed as a whole does not hold its place against a new root: the check that a tree has
+  one root sees living rows only. Restoring the old tree after that leaves two, so purge it first.
+  A generated tree id never lands on a trashed tree.
 
 ## PostgreSQL is the tested database
 
@@ -134,12 +174,14 @@ one code path but no test exercises it. Other engines are unverified.
 
 ## A tree id has to match its column
 
-`setTree()` stores what it is handed, without casting it to the column's type. Reading it back
-goes through the cast, so a value of the wrong type is written one way and read another:
+`setTree()` stores what it is handed, without casting it to the column's type, and `treeValue()`
+returns it the same way. The attribute goes through the cast, and so does a row read from the database:
 
 ```php
-$node->setTree('777');   // integer column
-$node->treeValue();      // 777, as an int
+$node->setTree('777');        // integer column
+$node->treeValue();           // '777', the string
+$node->tree_id;               // 777, through the cast
+$node->refresh()->treeValue();   // 777, as the database returns it
 ```
 
 `isEqualTo()` compares tree values strictly, so a node written with `'777'` can compare unequal

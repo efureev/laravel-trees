@@ -80,8 +80,8 @@ $node->save();              // now the tree is rearranged
 
 ## Everything rides on model events
 
-`save()` and `delete()` do the tree work through Eloquent's events. The package listens to eight
-of them — `saving`, `creating`, `created`, `updating`, `updated`, `saved`, `deleting`, `deleted`
+`save()` and `delete()` do the tree work through Eloquent's events. The package listens to seven
+of them — `saving`, `creating`, `created`, `updating`, `updated`, `saved`, `deleting`
 — and to `restoring` and `restored` as well when the model soft-deletes.
 
 ```mermaid
@@ -91,25 +91,43 @@ sequenceDiagram
     participant Tree as Tree listeners
     App->>Model: save()
     Model->>Tree: saving — write parent_id for the recorded intent
+    Note over Tree: with no intent, a changed parent_id is read as one
     alt new node
-        Model->>Tree: creating — make room in the tree, claim the bounds
+        Model->>Tree: creating — read the target back, claim the bounds
+        Note over Model,Tree: once every listener agrees, make room in the tree
         Model->>Model: INSERT
+        Model->>Tree: created
     else existing node
-        Model->>Tree: updating — check the move is allowed
+        Model->>Tree: updating — read both nodes back, check the move is allowed
         Model->>Model: UPDATE
-        Model->>Tree: updated — move the subtree into place
+        Note over Model,Tree: move the subtree into place
+        Model->>Tree: updated
     end
     Model->>Tree: saved — clear the intent
 ```
 
-Note where the room is made: for a new node the tree is shifted **before** the row is inserted,
-during `creating`. For an existing node the subtree is moved **after** the row is updated.
+Note where the room is made: for a new node the tree is shifted **before** the row is inserted, after
+the last `creating` listener. For an existing node the subtree is moved **after** the row is updated.
+A delete hands the children over after the last `deleting` listener, and closes the gap as soon as
+the row is gone. So a listener of yours can call any of them off and leave no trace, and one that is
+told that a node was created, updated or deleted finds the tree in order. It does not matter whether it
+is registered before the package's listeners or after them.
+
+What the package reads ahead of a listener it reads again after it, since the listener may have
+changed the tree. That is one more statement, and only for a model that has such a listener.
+
+That work is started by the query builder, around the `INSERT`, `UPDATE` or `DELETE` of the row. The
+package overrides no method of Eloquent's model for it, so a model or a trait of yours is free to.
 
 Two consequences worth spelling out:
 
 - **A node must be saved and deleted through the model.** A query-level `update()` or `delete()`
   bypasses every listener, so the bounds are never adjusted and the tree breaks. See
   [Limitations](./Limitations.md#never-delete-through-a-query).
+- **A quiet write does nothing for the tree.** `saveQuietly()`, `deleteQuietly()` and
+  `withoutEvents()` switch the listeners off, the package's along with yours. A seeder with
+  `WithoutModelEvents` does the same. See
+  [Limitations](./Limitations.md#quiet-writes-go-past-the-tree).
 - **An intent is consumed by exactly one save.** After the save it is cleared, so a later,
   unrelated save cannot replay it.
 
@@ -175,11 +193,11 @@ by tree first. See [Database Migration](./Migration.md).
 ## Integrity
 
 Bounds can drift — a crashed move without a transaction, a manual `UPDATE`, an import. The
-package ships checks for that, and a repair trait whose status is worth reading before you rely
-on it: [Health Checks and Fixing](./HealthAndFix.md).
+package ships checks for that, and a repair that rebuilds the bounds from the parent links:
+[Health Checks and Fixing](./HealthAndFix.md).
 
 ## Related
 
-- [Concepts](./Basic.md) — the model and the two tree shapes
+- [Concepts](./Concepts.md) — the model and the two tree shapes
 - [Limitations](./Limitations.md) — what this design costs and what it forbids
 - [Managing Nodes](./ManagingNodes.md) — the operations themselves

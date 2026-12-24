@@ -20,6 +20,7 @@ class AncestorsRelation extends BaseRelation
     /**
      * Set the base constraints on the relation query.
      */
+    #[\Override]
     public function addConstraints(): void
     {
         if (!static::$constraints) {
@@ -29,11 +30,13 @@ class AncestorsRelation extends BaseRelation
         $this->query->whereAncestorOf($this->parent)->applyNestedSetScope();
     }
 
+    #[\Override]
     protected function addEagerConstraint(QueryBuilderV2 $query, Model $model): void
     {
         $query->whereAncestorOf($model, 'or');
     }
 
+    #[\Override]
     protected function matches(Model $model, Model $related): bool
     {
         if (!Helper::isTreeNode($model) || !Helper::isTreeNode($related)) {
@@ -44,6 +47,7 @@ class AncestorsRelation extends BaseRelation
         return $model->isChildOf($related);
     }
 
+    #[\Override]
     protected function addExistenceConstraint(Builder $query, string $hash, string $parentTable): void
     {
         $lft = (string)$this->parent->leftAttribute();

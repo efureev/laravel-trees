@@ -58,6 +58,9 @@ $node->prevSiblings()->get();     // all siblings before
 $node->nextSiblings()->get();
 ```
 
+A root has no parent, and so has every other root: on a multi-tree model `$root->siblings()` gives the
+roots of the other trees. `prevSiblings()` and `nextSiblings()` stay inside the tree and give nothing.
+
 Ignoring the parent and walking the tree by position instead:
 
 ```php

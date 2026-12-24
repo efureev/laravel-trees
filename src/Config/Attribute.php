@@ -7,7 +7,7 @@ namespace Fureev\Trees\Config;
 /**
  * @method static static make(AttributeType $name, FieldType $type = FieldType::UnsignedInteger)
  */
-class Attribute
+class Attribute implements \Stringable
 {
     protected ?string $column = null;
 
@@ -93,6 +93,7 @@ class Attribute
         return ($this->column ?? $this->name->value);
     }
 
+    #[\Override]
     public function __toString(): string
     {
         return $this->columnName();

@@ -15,11 +15,15 @@ change in cost fails a test instead of ageing this page:
 | Read the ancestors of a node | **1** | one `select`, ordered root first |
 | Read direct children | **1** | one `select` on `parent_id` |
 | Insert a node under a parent | **3** | select the target, shift the bounds, insert |
-| Insert a root | **1–2** | the `insert`, plus the select that picks the next tree id — or, on a single-tree model, the one that checks no root is there yet |
+| Insert a root | **2** | one select, then the `insert`. The select picks the next tree id, or checks that the place is free: that the tree you named, or the only one there is, has no root yet |
 | Move a node inside its tree | **5** | one select, four updates |
 | Move a node to another tree | **5** | the same, and the tree column travels with the subtree |
-| Promote a node to a root | **3–4** | re-parent the row, move the subtree into a tree of its own, close the gap it left; a generated tree id costs one select more |
+| Promote a node to a root | **5** | read where the node is now, pick the tree id or check that the one you named is free, re-parent the row, move the subtree into a tree of its own, close the gap it left |
 | Delete a leaf | **3** | refresh, delete, close the gap |
+
+> [!NOTE]
+> A UUID or ULID tree id is generated without asking the database, so a root that is given one
+> costs one select less, inserted or promoted.
 
 > [!NOTE]
 > Five is what a move costs when it moves. Three cases differ:
@@ -29,6 +33,12 @@ change in cost fails a test instead of ageing this page:
 > - re-positioning under the current parent sets no attribute, so `save()` finds the model
 >   clean, writes **nothing at all**, and the node stays where it was. `forceSave()` is what
 >   carries that move through — it is why `up()` and `down()` use it.
+
+> [!NOTE]
+> A model with a `creating`, `updating` or `deleting` listener of its own, an observer included, pays
+> one select more for the write it listens to: the listener may have changed the tree, so the
+> position is read again after it. A `forceSave()` with no move to make costs one select more as well,
+> which keeps it from writing an old parent back.
 
 The statement count is flat, but the **rows touched** by a write are not: shifting the bounds
 after a change can match a large share of the table.

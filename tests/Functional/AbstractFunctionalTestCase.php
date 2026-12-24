@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fureev\Trees\Tests\Functional;
 
+use Fureev\Trees\Tests\FailsOnOwnDeprecations;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Testing\Concerns\InteractsWithDatabase;
 use Orchestra\Testbench\TestCase;
@@ -11,6 +12,7 @@ use PDO;
 
 abstract class AbstractFunctionalTestCase extends TestCase
 {
+    use FailsOnOwnDeprecations;
     use InteractsWithDatabase;
 
     /**
@@ -75,6 +77,8 @@ abstract class AbstractFunctionalTestCase extends TestCase
     protected function setUp(): void
     {
         parent::setUp();
+
+        $this->failOnOwnDeprecations();
 
         $this->artisan('db:wipe');
     }

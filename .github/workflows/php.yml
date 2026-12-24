@@ -4,33 +4,43 @@ on:
   - push
   - pull_request
 
+permissions:
+  contents: read
+
+# A new push makes the run before it pointless, except on master, where every commit is checked.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
+
 jobs:
   lint:
     name: Static Analysis & Coding Standards
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
-      - name: Use PHP 8.4
+      - name: Use PHP 8.5
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.5'
           extensions: mbstring
           coverage: none
 
+      - name: Validate composer.json
+        run: composer validate
+
       - name: Get Composer Cache Directory
         id: composer-cache
-        run: |
-          echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
 
       - name: Cache dependencies
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
-          key: ${{ runner.os }}-composer-${{ hashFiles('**/composer.json') }}
+          key: ${{ runner.os }}-composer-highest-${{ hashFiles('**/composer.json') }}
           restore-keys: |
-            ${{ runner.os }}-composer-
+            ${{ runner.os }}-composer-highest-
 
       - name: Install Composer dependencies
         run: composer update --prefer-dist --no-interaction
@@ -39,11 +49,11 @@ jobs:
         run: composer phpstan
 
       - name: Run PHPCS
-        if: always()
+        if: ${{ !cancelled() }}
         run: composer phpcs
 
   testing:
-    name: Test on PHP ${{ matrix.php }} with ${{ matrix.setup }} dependencies
+    name: Test on PHP ${{ matrix.php }} with ${{ matrix.dependencies }} dependencies
 
     needs: [ lint ]
     runs-on: ubuntu-latest
@@ -53,8 +63,13 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        setup: [ basic, lowest, stable ]
-        php: [ '8.5' ]
+        php: [ '8.5', '8.6' ]
+        dependencies: [ highest, lowest ]
+        include:
+          # Coverage is measured and published once.
+          - php: '8.5'
+            dependencies: highest
+            coverage: true
 
     services:
       postgres:
@@ -68,64 +83,52 @@ jobs:
         options: --health-cmd pg_isready --health-interval 10s --health-timeout 5s --health-retries 5
 
     steps:
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@v7
 
       - name: Use PHP ${{ matrix.php }}
         uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
           extensions: mbstring, pdo_pgsql, pgsql
-          coverage: xdebug
+          coverage: ${{ matrix.coverage && 'pcov' || 'none' }}
 
       - name: Get Composer Cache Directory
         id: composer-cache
-        run: |
-          echo "dir=$(composer config cache-files-dir)" >> $GITHUB_OUTPUT
+        run: echo "dir=$(composer config cache-files-dir)" >> "$GITHUB_OUTPUT"
 
       - name: Cache dependencies
-        uses: actions/cache@v5
+        uses: actions/cache@v6
         with:
           path: ${{ steps.composer-cache.outputs.dir }}
-          key: ${{ runner.os }}-composer-${{ matrix.setup }}-${{ hashFiles('**/composer.json') }}
+          key: ${{ runner.os }}-composer-${{ matrix.dependencies }}-${{ hashFiles('**/composer.json') }}
           restore-keys: |
-            ${{ runner.os }}-composer-${{ matrix.setup }}-
+            ${{ runner.os }}-composer-${{ matrix.dependencies }}-
 
-      - name: Validate composer.json
-        run: composer validate
-
-      - name: Install [LOWEST] Composer dependencies
-        if: matrix.setup == 'lowest'
-        run: composer update --prefer-dist --no-interaction --prefer-lowest
-
-      - name: Install [BASIC] Composer dependencies
-        if: matrix.setup == 'basic'
-        run: composer update --prefer-dist --no-interaction
-
-      - name: Install [STABLE] Composer dependencies
-        if: matrix.setup == 'stable'
-        run: composer update --prefer-dist --no-interaction --prefer-stable
+      - name: Install Composer dependencies
+        run: composer update --prefer-dist --no-interaction ${{ matrix.dependencies == 'lowest' && '--prefer-lowest' || '' }}
 
       - name: Show most important packages' versions
         run: composer info | grep -e efureev -e laravel/framework -e phpunit/phpunit -e orchestra/testbench
 
       - name: Run test suite
-        run: composer test-cover
+        run: composer ${{ matrix.coverage && 'test-cover' || 'test' }}
         env:
           DB_HOST: localhost
-          DB_PORT: ${{ job.services.postgres.ports[5432] }}
+          DB_PORT: ${{ job.services.postgres.ports['5432'] }}
           DB_DATABASE: forge
           DB_USERNAME: forge
           DB_PASSWORD: forge
 
+      # Only on a push: a pull request from a fork has no access to the tokens.
       - name: Run codacy-coverage-reporter
         uses: codacy/codacy-coverage-reporter-action@v1
-        if: ${{ matrix.setup == 'stable' && matrix.php == '8.4' }}
+        if: ${{ matrix.coverage && github.event_name == 'push' }}
         with:
           project-token: ${{ secrets.CODACY_PROJECT_TOKEN }}
           coverage-reports: ./storage/coverage/clover.xml
 
       - uses: qltysh/qlty-action/coverage@v2
-        if: ${{ matrix.setup == 'stable' && matrix.php == '8.4' }}
+        if: ${{ matrix.coverage && github.event_name == 'push' }}
         with:
           token: ${{ secrets.QLTY_COVERAGE_TOKEN }}
           files: ./storage/coverage/clover.xml

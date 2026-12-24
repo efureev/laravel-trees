@@ -14,17 +14,134 @@
 - `DocumentedPerformanceCountsTest`, one per tree shape: every number in the cost table of
   `docs/Performance.md` is now asserted from the query log, the way `DocumentedQueryCountsTest`
   already backs the "Queries" column of `docs/ApiReference.md`
+- PHP 8.6 in the CI matrix and in the Docker setup, next to 8.5. `composer test:docker` and
+  `composer gate:docker` run both, `:8.5` and `:8.6` after the name run one, and
+  `DEPENDENCIES=lowest` resolves the lowest versions the constraints allow, as CI does
+- A changed `parent_id` moves the node: `$node->update(['parent_id' => $id])` does what
+  `appendTo()` does, and `null` promotes the node on a multi-tree model. The column used to be
+  written as it was, with the bounds left inside the old parent
+- `setTree($id)->save()` on a root moves its whole tree to the new id
+- `fixTree()`, `fixSubTree()`, `fixMultiTree()` and `makeGap()` are part of `QueryBuilderV2`, so
+  `Category::fixTree()` works as the documentation has always shown it. The trait
+  `QueryBuilder\Fixing` was in the package and nothing used it
+- [docs/UseCaseMatrix.md](./docs/UseCaseMatrix.md): every use case against every kind of model, and
+  every defect fixed in this release, each with the test that proves it. The cases run on twelve
+  model shapes, and a test compares the page with them
+- `docs/Limitations.md` tells what `saveQuietly()`, `deleteQuietly()` and `withoutEvents()` do to a
+  tree
+
+### Changed
+
+- A `deleting` listener finds the children of the node where they are, wherever it is registered. They
+  used to be lifted to the parent before the listeners in `booted()` and the observers were called
+- `WrongParentCheck` counts a node whose level is not the number of nodes its bounds put it inside of
+- `fixTree()`, `fixSubTree()` and `fixMultiTree()` refuse a tree when a global scope hides a child of a
+  node the model can see, and `makeGap()` refuses a multi-tree model when nothing says which tree
+- A write reads the node back together with its target before it touches anything, so an object
+  loaded before somebody else's insert moves from where its row is now. `makeRoot()->save()` on an
+  existing node takes five statements instead of three or four, inserting a root into a tree you
+  name takes two instead of one, `removeDescendants()` three instead of two. A move still takes five
+- What used to be accepted and left a broken tree behind is refused, before anything is written:
+  a second root in an occupied tree of a multi-tree model, a node placed beside a root or beside
+  one of its own descendants, a new `tree_id` on a node that is not a root, a `parent_id` that
+  names no node. [MigrationGuide.md](./MigrationGuide.md) lists the exceptions
+- `makeRoot()->save()` on a node that is a root already leaves it in its tree, whatever else is
+  dirty. It used to be handed a new tree id when any other attribute had changed
+- Repair moves only the node whose parent link is broken. What hangs below it stays there, where
+  the whole branch used to be flattened under the root
+- The Docker image takes its dependencies from `composer.json` alone and no longer mounts the
+  sources, which brought the `vendor/` of the host along. PostgreSQL is published on a free port
+  of `127.0.0.1` instead of 5432; `DB_HOST_PORT` picks one
+- Development dependencies: `orchestra/testbench` ^11.5, `phpunit/phpunit` ^13.4,
+  `phpstan/phpstan` ^2.4, `symfony/var-dumper` ^8.2, `ergebnis/composer-normalize` ^2.59
+- The archive Composer downloads leaves out the Docker and tooling files as well as `docs/` and
+  `tests/`
+- The sources use what PHP 8.5 offers: `array_first()` and `array_last()`, the pipe operator,
+  first-class callables, `new` without parentheses, and `#[\Override]` on everything that
+  overrides Eloquent
 
 ### Fixed
 
-- `docs/Performance.md` gave one number per operation where the cost depends on the case:
-  inserting a root takes one statement or two, promoting a node to a root three or four, and a
+- `deleteWithChildren()` deleted the nodes that follow the branch as well, when a `deleting` listener
+  had deleted the children first
+- A `creating` listener or an observer that called an insert off, or threw, left a hole in the
+  numbering, and so did `saveOrIgnore()` when the database ignored the row
+- A `deleting` listener or an observer that called a delete off left the children lifted out of the
+  node
+- A `creating`, `updating` or `deleting` listener that wrote to the tree left it with colliding bounds or
+  a hole
+- A listener called ahead of the package's, from `booting()` or from a trait named before `UseTree`, found
+  the tree half done after an update and a delete. The tree is in order before the first `updated` or
+  `deleted` listener is called now
+- A `creating`, `updating` or `deleting` listener called ahead of the package's that answered with a value,
+  as `fn($node) => $node->slug = ...` does, kept the package from its work: the children of a deleted node
+  were left with no parent
+- A model that adds a condition to its update or delete, such as an optimistic lock, and finds no row had
+  its bounds changed all the same, and nodes ended up on top of each other
+- A parent or a tree that a `creating` or `updating` listener set was written, and the node went where it
+  would have gone without it
+- `increment()` after a move that a listener or the database had refused changed the bounds and not
+  `parent_id`
+- `forceSave()` through an object out of date wrote its old parent back
+- `fixSubTree()` through an object out of date broke a sound tree, and `fixTree($root)` with a root read
+  without its tree column numbered every tree as one
+- `HealthyChecker` called a tree sound whose nodes lay astride one another, or inside a node that is not
+  their parent, or whose levels were all off by the same number
+- Repair laid the tree on top of a leaf that a global scope hid
+- `removeDescendants()` gave nodes that were in the trash already a new `deleted_at`, so
+  `restoreWithDescendants($since)` brought them back with the rest
+- After a `forceDelete()` that was refused with an exception the next plain `delete()` of the object
+  removed the row for good
+- Moving or deleting through an object whose bounds were out of date scattered the tree, and
+  `removeDescendants()` deleted whichever nodes had the old numbers by then.
+  `restoreWithDescendants()` missed its own subtree for the same reason
+- `deleteWithChildren()` stopped by a `deleting` listener left the operation armed, so the next
+  plain `delete()` of that object stranded the children. A soft one followed by `forceDelete()` did
+  the same, and a `restore()` right after it did nothing
+- Purging a node whose children are all trashed left them pointing at a parent that is gone. They
+  are lifted to its parent, and a living root, which has none, refuses
+- A move back under the parent the object remembered, after another object had moved the node, went
+  through for the bounds and not for `parent_id`. On a model with timestamps `up()` was enough
+- `up()` and `down()` did nothing on an object that had just moved to another tree. A node knows its
+  bounds, level and tree after a move of its own now
+- `increment()` with a move pending changed the bounds and not `parent_id`
+- A new root that the database refused kept the tree id picked for it, and took the tree over when
+  it was saved again
+- A `ChildrenHandler` that moves or deletes the children through their own models, or answers with
+  `deleteWithChildren()`, left the tree with colliding bounds
+- `fixTree()` without a root numbered all the trees of a multi-tree model as one
+- Repair took a parent in another tree for one that is gone, and replaced the link. It corrects
+  `tree_id` instead. This is what mends a tree whose root alone was given a new id by `setTree()`
+- `fixSubTree()` pulled in a sibling whose bounds the branch overlapped
+- `whereAncestorOf()` returned nodes of other trees
+- A generated integer tree id could repeat the id of a trashed tree
+- `up()` and `down()` stopped at a trashed sibling instead of stepping over it
+- `trashed()` still answered true after `restoreWithParents()` and `restoreWithDescendants()`
+- `fixMultiTree()` skipped nodes whose bounds lay outside their root, which are the ones a repair
+  is for, and `fixSubTree()` did not shift trashed nodes along with the rest
+- `WrongParentCheck` and `MissingParentCheck` reported healthy nodes on a model with a global scope
+- `RootCheck` called an empty single-tree table broken, and did not see a tree that has rows but
+  no root on a multi-tree model
+- `HealthyChecker` answers with the package's own exception, not a `TypeError`, when the class it
+  is given does not exist or is not a node
+- An integer type set for the parent column was replaced with `UnsignedInteger`. A
+  `bigIncrements` key needs `UnsignedBigInteger` there, and keeps it now
+- `toBreadcrumbs()` after `linkNodes()` left the ancestors it fetched unlinked
+- `Table::draw()` without a collection failed with a fatal error, and without an argument it wrote past
+  the output given to `setOutput()`
+- Coverage was never published: the CI step waited for PHP 8.4, which had left the matrix
+- `docs/Performance.md` gave one number per operation where the cost depends on the case: a
   move costs five only when it moves — `up()` and `down()` cost six, a move to an adjacent spot
   four, and a re-position under the current parent writes nothing at all, because positioning
-  changes no attribute and `save()` finds the model clean. The table now names the case,
-  and a note lists the three ways a move departs from five
+  changes no attribute and `save()` finds the model clean. A note lists the three ways
 - `docs/Performance.md` said `toLevel($level)` cuts the range it reads; it adds a level
   predicate to a query and leaves the range alone
+- `docs/ManagingNodes.md` did not say that a place under the parent a node already has takes
+  `forceSave()`: `insertBefore($sibling)->save()` writes nothing there
+- `docs/Limitations.md` said `treeValue()` casts what `setTree()` was given, and did not say what a global
+  scope does to a write, or that renumbering changes `updated_at`
+- `docs/ApiReference.md` said `HealthyChecker` runs three checks of the six, and the repair was
+  described as unverified in one place and as covered in another
 
 ## [7.0.0](https://github.com/efureev/laravel-trees/compare/v6.1.0...v7.0.0) (2026-09-09)
 

@@ -21,6 +21,7 @@ use Illuminate\Database\Query\Builder;
  */
 final readonly class DuplicatesCheck extends AbstractCheck
 {
+    #[\Override]
     protected function query(): Builder
     {
         $keyName = $this->model->getKeyName();

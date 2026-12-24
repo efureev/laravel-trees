@@ -7,6 +7,7 @@ namespace Fureev\Trees\Tests\Functional\Tree\Uno;
 use Fureev\Trees\Exceptions\Exception;
 use Fureev\Trees\Tests\Functional\AbstractFunctionalTreeTestCase;
 use Fureev\Trees\Tests\models\v5\BrokenStrategyCategory;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -48,6 +49,7 @@ class BrokenStrategyTest extends AbstractFunctionalTreeTestCase
     }
 
     #[Test]
+    #[Group('K03')]
     public function aDeleterThatIsNotAStrategyIsRefused(): void
     {
         $nodes = $this->buildTree();
@@ -59,6 +61,7 @@ class BrokenStrategyTest extends AbstractFunctionalTreeTestCase
     }
 
     #[Test]
+    #[Group('K03')]
     public function aChildrenHandlerThatIsNotAStrategyIsRefused(): void
     {
         $nodes = $this->buildTree();

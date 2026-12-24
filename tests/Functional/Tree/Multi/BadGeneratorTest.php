@@ -7,6 +7,7 @@ namespace Fureev\Trees\Tests\Functional\Tree\Multi;
 use Fureev\Trees\Exceptions\Exception;
 use Fureev\Trees\Tests\Functional\AbstractFunctionalTreeTestCase;
 use Fureev\Trees\Tests\models\v5\BadGeneratorCategory;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -23,6 +24,7 @@ class BadGeneratorTest extends AbstractFunctionalTreeTestCase
     }
 
     #[Test]
+    #[Group('K03')]
     public function aGeneratorThatIsNotOneIsRefused(): void
     {
         $this->expectException(Exception::class);

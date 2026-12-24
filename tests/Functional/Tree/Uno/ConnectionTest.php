@@ -7,6 +7,7 @@ namespace Fureev\Trees\Tests\Functional\Tree\Uno;
 use Fureev\Trees\Tests\Functional\AbstractFunctionalTreeTestCase;
 use Fureev\Trees\Tests\models\v5\Category;
 use Illuminate\Support\Facades\DB;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -55,6 +56,7 @@ class ConnectionTest extends AbstractFunctionalTreeTestCase
     }
 
     #[Test]
+    #[Group('K09')]
     public function theShiftRunsOnTheModelsOwnConnection(): void
     {
         /** @var Category $root */
@@ -86,6 +88,7 @@ class ConnectionTest extends AbstractFunctionalTreeTestCase
     }
 
     #[Test]
+    #[Group('K09')]
     public function theTreeIsBuiltCorrectlyOnAnotherConnection(): void
     {
         /** @var Category $root */

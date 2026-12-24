@@ -9,6 +9,7 @@ use Fureev\Trees\Table;
 use Fureev\Trees\Tests\models\v5\Category;
 use Fureev\Trees\Tests\models\v5\NonTreeModel;
 use Illuminate\Console\BufferedConsoleOutput;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -116,5 +117,23 @@ class TableEdgeCasesTest extends AbstractFunctionalTreeTestCase
 
         static::assertStringContainsString('Depth', $rendered);
         static::assertStringNotContainsString('root node', $rendered);
+    }
+
+    /**
+     * Nothing was handed over, which is an empty table rather than a call on null.
+     */
+    #[Test]
+    #[Group('F41')]
+    #[Group('fixes')]
+    public function aTableWithoutACollectionIsEmpty(): void
+    {
+        $output = new BufferedConsoleOutput();
+
+        (new Table())->draw($output);
+
+        $rendered = $output->fetch();
+
+        static::assertStringContainsString('Level', $rendered);
+        static::assertStringNotContainsString(' - ', $rendered);
     }
 }

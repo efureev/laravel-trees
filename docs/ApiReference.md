@@ -42,7 +42,7 @@ root is `makeRoot()->save()` — multi-tree only, see
 |---|---|---|
 | `delete()` | remove the node, lift its children into its parent | 7 |
 | `deleteWithChildren(bool $forceDelete = true): mixed` | remove the node and its subtree | 3+ |
-| `removeDescendants(): void` | remove the subtree, keep the node; closes the bounds it freed | 2 |
+| `removeDescendants(): void` | remove the subtree, keep the node; closes the bounds it freed | 3 |
 | `moveChildrenToParent(): void` | lift the children into the parent, keep the node as a leaf | 4 |
 
 > [!WARNING]
@@ -188,9 +188,8 @@ The checks: `OddnessCheck`, `DuplicatesCheck`, `WrongParentCheck`, `MissingParen
 `RangeCheck`, `RootCheck` — each
 usable on its own with `->check()`.
 
-> [!WARNING]
-> `HealthyChecker` runs the first three only. Orphaned nodes pass unnoticed — see
-> [Troubleshooting](./Troubleshooting.md#diagnosing-a-broken-tree).
+`HealthyChecker` runs all six. What each one counts is in
+[Health Checks and Fixing](./HealthAndFix.md#the-checks).
 
 ## Repair
 
@@ -199,10 +198,10 @@ usable on its own with `->check()`.
 | `fixTree(?Model $root = null): int` | rebuild the bounds from the parent links |
 | `fixSubTree(Model $root): int` | the same for one subtree |
 | `fixMultiTree(): array` | the same for every tree in the table |
-| `makeGap(int $cut, int $height): int` | shift every bound at or past `$cut` |
+| `makeGap(int $cut, int $height): int` | shift every bound at or past `$cut`, in the tree the model or the query names |
 
-> [!WARNING]
-> The repair trait carries the author's note that it is unverified since v5.
+All four are called on the model, `Category::fixTree()`, or on a query of it. What the repair does
+with orphans and cycles is in [Health Checks and Fixing](./HealthAndFix.md#fixing).
 
 ## Console output
 
@@ -257,8 +256,8 @@ All extend `Fureev\Trees\Exceptions\Exception`.
 
 | Exception | Raised when |
 |---|---|
-| `UniqueRootException` | a second root is created in a single tree |
-| `NotSupportedException` | a node is saved with no position decided |
+| `UniqueRootException` | a tree would get a second root: by creating one, by promoting a node into an occupied tree, or by placing a node beside a root |
+| `NotSupportedException` | a node is saved with no position decided, or under a `parent_id` that names no node |
 | `DeleteRootException` | the root of a single tree is deleted |
 | `DeletedNodeHasChildrenException` | a root with children is deleted |
 | `TreeNeedValueException` | a tree id is required and cannot be generated |
@@ -267,11 +266,12 @@ All extend `Fureev\Trees\Exceptions\Exception`.
 ## Internal
 
 Present and public, but not for application code — they are the event handlers the package wires
-to the model, and helpers for its own queries:
+to the model and to its query builder, and helpers for its own queries:
 
 `bootUseNestedSet()`, `beforeInsert()`, `afterInsert()`, `beforeUpdate()`, `afterUpdate()`,
 `beforeSave()`, `afterSave()`, `beforeDelete()`, `afterDelete()`, `beforeRestore()`,
-`afterRestore()`, `getDirty()`, `newEloquentBuilder()`, `newCollection()`, `trace()`,
+`afterRestore()`, `aroundInsertStatement()`, `aroundUpdateStatement()`, `aroundDeleteStatement()`,
+`insert()`, `insertGetId()`, `update()`, `delete()`, `forceDelete()`, `getDirty()`, `newEloquentBuilder()`, `newCollection()`, `trace()`,
 `treeCondition()`, `applyNestedSetScope()`, `whereNodeBetween()`, `getNodeData()`,
 `getPlainNodeData()`, `getNodeBounds()`, `wrappedColumns()`, `wrappedKey()`, `wrappedTable()`,
 `newNestedSetQuery()`, `newScopedQuery()`, `isForceSaving()`, `initializeUseTree()`, `uniqueIds()`.

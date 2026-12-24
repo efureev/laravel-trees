@@ -56,15 +56,7 @@ class Collection extends BaseCollection
      */
     private function shouldSkipProcessing(bool $checkTreeHandled = false): bool
     {
-        if ($this->isEmpty()) {
-            return true;
-        }
-
-        if ($checkTreeHandled && $this->handledToTree) {
-            return true;
-        }
-
-        return false;
+        return $this->isEmpty() || ($checkTreeHandled && $this->handledToTree);
     }
 
     /**
@@ -246,6 +238,9 @@ class Collection extends BaseCollection
         $missingParents = $query->get();
 
         $this->items = array_merge($this->items, $missingParents->all());
+
+        // The nodes just added have no relations yet, whatever was linked before them.
+        $this->linked = false;
     }
 
     /**
