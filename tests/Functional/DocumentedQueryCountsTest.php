@@ -127,12 +127,15 @@ class DocumentedQueryCountsTest extends AbstractFunctionalTreeTestCase
         static::assertSame(4, $this->statements(static fn() => $nodes['a']->moveChildrenToParent()));
     }
 
+    /**
+     * Read where the node is now, remove what is inside, close the room it took.
+     */
     #[Test]
-    public function removingDescendantsCostsTwo(): void
+    public function removingDescendantsCostsThree(): void
     {
         $nodes = $this->buildTree();
 
-        static::assertSame(2, $this->statements(static fn() => $nodes['a']->removeDescendants()));
+        static::assertSame(3, $this->statements(static fn() => $nodes['a']->removeDescendants()));
     }
 
     #[Test]
