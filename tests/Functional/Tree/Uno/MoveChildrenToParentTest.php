@@ -72,7 +72,9 @@ class MoveChildrenToParentTest extends AbstractFunctionalTreeTestCase
         $nodes = $this->buildChain();
 
         $this->expectException(Exception::class);
-        $this->expectExceptionMessage('has none');
+        $this->expectExceptionMessage(
+            "Can not move children to the parent: node #{$nodes['root']->getKey()} has none."
+        );
 
         $nodes['root']->moveChildrenToParent();
     }

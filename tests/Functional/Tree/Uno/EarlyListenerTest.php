@@ -340,24 +340,19 @@ class EarlyListenerTest extends AbstractFunctionalTreeTestCase
         $a    = $this->node('a', $root);
         $b    = $this->node('b', $root);
 
-        // With nothing else to write, and with something.
-        foreach (['b', 'b2'] as $title) {
-            EarlyListenerCategory::$listeners['saving'] = static fn() => 'an-answer';
-            static::assertTrue($b->fill(['title' => $title])->appendTo($a)->save());
-            static::assertSame(
-                [
-                    'root' => '1-6 L0 -',
-                    'a'    => '2-3 L1 root',
-                    $title => '4-5 L1 root',
-                ],
-                $this->shape()
-            );
-        }
+        EarlyListenerCategory::$listeners['saving'] = static fn() => 'an-answer';
+        static::assertTrue($b->appendTo($a)->save());
+        static::assertSame(['root' => '1-6 L0 -', 'a' => '2-3 L1 root', 'b' => '4-5 L1 root'], $this->shape());
+
+        // With something else to write it is made.
+        EarlyListenerCategory::$listeners['saving'] = static fn() => 'an-answer';
+        static::assertTrue($b->fill(['title' => 'b2'])->appendTo($a)->save());
+        static::assertSame(['root' => '1-6 L0 -', 'a' => '2-5 L1 root', 'b2' => '3-4 L2 a'], $this->shape());
 
         // A new node is placed all the same.
         EarlyListenerCategory::$listeners['saving'] = static fn() => 'an-answer';
         static::model(['title' => 'new'])->appendTo($a)->save();
-        static::assertSame('3-4 L2 a', $this->shape()['new']);
+        static::assertSame('5-6 L2 a', $this->shape()['new']);
     }
 
     /**

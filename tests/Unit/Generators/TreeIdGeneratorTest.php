@@ -29,9 +29,10 @@ class TreeIdGeneratorTest extends AbstractUnitTestCase
         $model = Mockery::mock(Model::class);
 
         $query = Mockery::mock(Builder::class);
+        $query->shouldReceive('useWritePdo')->andReturnSelf();
         $query->shouldReceive('max')->with('tree_id')->andReturn(5);
 
-        $model->shouldReceive('newQuery')->andReturn($query);
+        $model->shouldReceive('newQueryWithoutScopes')->andReturn($query);
 
         $result = $generator->generateId($model);
 

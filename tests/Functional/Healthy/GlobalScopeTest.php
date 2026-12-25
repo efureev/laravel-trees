@@ -137,7 +137,11 @@ class GlobalScopeTest extends AbstractFunctionalTreeTestCase
                 GloballyScopedCategory::fixTree($root);
                 static::fail('The link to the hidden parent would be lost.');
             } catch (Exception $e) {
-                static::assertStringContainsString("#{$foreign->getKey()}", $e->getMessage());
+                static::assertSame(
+                    "Can not repair the tree: it has nodes under #{$foreign->getKey()}, which exists, but not among " .
+                    'the nodes of this tree the model can see.',
+                    $e->getMessage()
+                );
             }
         }
 
@@ -162,7 +166,10 @@ class GlobalScopeTest extends AbstractFunctionalTreeTestCase
                 GloballyScopedCategory::fixTree($node);
                 static::fail('The tree would be laid on top of the hidden node.');
             } catch (Exception $e) {
-                static::assertStringContainsString("#{$mid->getKey()}", $e->getMessage());
+                static::assertSame(
+                    "Can not repair the tree: under #{$mid->getKey()} it has nodes the model can not see.",
+                    $e->getMessage()
+                );
             }
         }
 

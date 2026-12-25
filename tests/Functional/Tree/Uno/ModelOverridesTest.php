@@ -98,13 +98,13 @@ class ModelOverridesTest extends AbstractFunctionalTreeTestCase
     }
 
     /**
-     * The children are with their grandparent by then, and the row that stayed keeps its room.
+     * The row stays, and so does everything below it.
      */
     #[Test]
     #[Group('K13')]
     #[Group('F59')]
     #[Group('fixes')]
-    public function aConditionOnTheDeleteLeavesTheRowItsRoom(): void
+    public function aConditionOnTheDeleteLeavesTheBranchAlone(): void
     {
         $root = $this->node('root');
         $lock = $this->node('locked', $root);
@@ -116,8 +116,8 @@ class ModelOverridesTest extends AbstractFunctionalTreeTestCase
         static::assertSame(
             [
                 'root'   => '1-8 L0 -',
-                'locked' => '2-3 L1 root',
-                'child'  => '4-5 L1 root',
+                'locked' => '2-5 L1 root',
+                'child'  => '3-4 L2 locked',
                 'b'      => '6-7 L1 root',
             ],
             $this->shape()

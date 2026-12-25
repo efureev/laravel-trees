@@ -7,6 +7,7 @@ namespace Fureev\Trees\Tests\Functional\UseCases\Cases;
 use Fureev\Trees\Exceptions\Exception;
 use Fureev\Trees\Exceptions\NotSupportedException;
 use Fureev\Trees\Exceptions\UniqueRootException;
+use Fureev\Trees\Exceptions\UnsavedNodeException;
 use Fureev\Trees\Tests\Functional\UseCases\Forest;
 use Fureev\Trees\Tests\models\v5\AbstractModel;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
@@ -238,7 +239,7 @@ trait Moving
 
         foreach (self::PLACES as $place) {
             $this->assertRefused(
-                Exception::class,
+                UnsavedNodeException::class,
                 fn() => $this->node('a')->$place($this->make('unsaved'))->save(),
                 $place
             );
