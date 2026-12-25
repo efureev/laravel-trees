@@ -1,8 +1,11 @@
 # Only what the gate reads goes into the image; anything new has to be let in by name.
 *
 !.phpcs.xml
+!CHANGELOG.md
 !composer.json
+!CONTRIBUTING.md
 !docs/*.md
+!docs/use-cases/*.md
 !infection.json5
 !MigrationGuide.md
 !phpstan.neon

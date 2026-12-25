@@ -19,18 +19,28 @@ class DocumentationExamplesTest extends AbstractUnitTestCase
     private const ROOT = __DIR__ . '/../..';
 
     /**
+     * @return list<string>
+     */
+    private static function pages(): array
+    {
+        return array_merge(
+            glob(self::ROOT . '/docs/*.md') ?: [],
+            glob(self::ROOT . '/docs/*/*.md') ?: [],
+            [
+                self::ROOT . '/CONTRIBUTING.md',
+                self::ROOT . '/Readme.md',
+            ]
+        );
+    }
+
+    /**
      * @return array<string, array{0: string, 1: string}>
      */
     public static function exampleProvider(): array
     {
-        $files = array_merge(
-            glob(self::ROOT . '/docs/*.md') ?: [],
-            [self::ROOT . '/Readme.md']
-        );
-
         $examples = [];
 
-        foreach ($files as $file) {
+        foreach (self::pages() as $file) {
             preg_match_all('/```php\n(.*?)```/s', (string)file_get_contents($file), $matches);
 
             foreach ($matches[1] as $index => $code) {
@@ -82,5 +92,66 @@ class DocumentationExamplesTest extends AbstractUnitTestCase
                 basename($page) . ' is not listed in the readme, so nothing links to it'
             );
         }
+    }
+
+    /**
+     * A heading that is worded differently takes its anchor along, and nobody notices.
+     */
+    #[Test]
+    public function everyLinkBetweenThePagesLeadsSomewhere(): void
+    {
+        $broken = [];
+
+        // The guide shows what a line was and what it is now, which is nothing to be parsed.
+        foreach ([...self::pages(), self::ROOT . '/MigrationGuide.md'] as $page) {
+            preg_match_all('/\]\((?!https?:)([^)#\s]*)(?:#([^)\s]+))?\)/', self::prose($page), $links, PREG_SET_ORDER);
+
+            foreach ($links as $link) {
+                $target = $link[1] === '' ? $page : dirname($page) . "/$link[1]";
+
+                // Pictures and the license stay out of the image the tests are run in.
+                if (!str_ends_with($target, '.md')) {
+                    continue;
+                }
+
+                if (!is_file($target) || (isset($link[2]) && !in_array($link[2], self::anchorsOf($target), true))) {
+                    $broken[] = basename($page) . ": $link[0]";
+                }
+            }
+        }
+
+        static::assertSame([], $broken);
+    }
+
+    /**
+     * The page without its blocks of code, where a comment looks like a heading.
+     */
+    private static function prose(string $page): string
+    {
+        return (string)preg_replace('/^```.*?^```$/ms', '', (string)file_get_contents($page));
+    }
+
+    /**
+     * The anchors GitHub gives to the headings of a page.
+     *
+     * @return list<string>
+     */
+    private static function anchorsOf(string $page): array
+    {
+        preg_match_all('/^#{1,6} (.+)$/m', self::prose($page), $headings);
+
+        $anchors = [];
+        $seen    = [];
+
+        foreach ($headings[1] as $heading) {
+            $anchor = (string)preg_replace('/[^\p{L}\p{N}\s_-]/u', '', mb_strtolower($heading));
+            $anchor = str_replace(' ', '-', $anchor);
+            $count  = ($seen[$anchor] ?? 0);
+
+            $seen[$anchor] = ($count + 1);
+            $anchors[]     = $count === 0 ? $anchor : "$anchor-$count";
+        }
+
+        return $anchors;
     }
 }

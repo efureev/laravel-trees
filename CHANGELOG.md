@@ -28,8 +28,16 @@
   every defect fixed in this release, each with the test that proves it. The cases run on twelve
   model shapes, and a test compares the page with them
 - Mutation testing of `src/` with Infection: `composer mutation:docker`. It changes the sources in small
-  ways, one at a time, and tells which changes no test has noticed. [Readme.md](./Readme.md#mutation-testing)
+  ways, one at a time, and tells which changes no test has noticed. [CONTRIBUTING.md](./CONTRIBUTING.md#mutation-testing)
   has the details
+- [docs/use-cases](./docs/use-cases/README.md): every use case of the matrix described, with the code, the tree
+  before and the tree after. The examples are run by the test suite and compared with what the page says
+- [docs/Events.md](./docs/Events.md), [docs/Transactions.md](./docs/Transactions.md) and
+  [docs/Testing.md](./docs/Testing.md): which events are fired and what a listener may do, two writers at once,
+  trees in the tests and seeders of an application
+- [docs/UseCases.md](./docs/UseCases.md): comments, drag and drop, select lists, goods of a section, inherited
+  settings, copying a branch, synchronization with another system, a nightly check
+- [CONTRIBUTING.md](./CONTRIBUTING.md), with what the readme had about the tests
 - `docs/Limitations.md` tells what `saveQuietly()`, `deleteQuietly()` and `withoutEvents()` do to a
   tree
 

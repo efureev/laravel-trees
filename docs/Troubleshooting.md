@@ -93,7 +93,8 @@ $node->treeValue();   // which tree does this node actually belong to?
    See [Limitations](./Limitations.md#never-delete-through-a-query).
 2. **A move failed halfway.** Moving a node takes five statements and the package opens no
    transaction, so a failure in the middle leaves the tree inconsistent.
-3. **Concurrent writes.** Two moves in the same tree at once will interleave.
+3. **Concurrent writes.** Two requests wrote to the same tree at once. A transaction does not prevent it, a lock on
+   the root does: [Transactions](./Transactions.md#two-writers-at-once).
 
 ## Diagnosing a broken tree
 
@@ -132,6 +133,26 @@ Category::fixMultiTree();   // every tree in the table
 > Back up first, and check the result with `HealthyChecker`.
 
 See [Health Checks and Fixing](./HealthAndFix.md).
+
+## Listeners are not called
+
+**Symptom.** An observer hears of a deleted section, but not of what was in it. Or one listener works and the next
+one does not.
+
+**Cause.** `deleteWithChildren()` fires the events of the node it is called on, once. And a listener that returns a
+value other than `null` keeps the event from those after it. See [Events](./Events.md).
+
+## The seeder fails: null value in column "lft"
+
+**Cause.** `WithoutModelEvents` on the seeder or on the `DatabaseSeeder` that calls it, `saveQuietly()`, or
+`Event::fake()` in a test. The package works by the events of the model. See
+[Testing and Seeding](./Testing.md#in-a-seeder).
+
+## Memory runs out on any query of the model
+
+**Cause.** `children` in `$with` or `$withCount` of the model. Every query for the children asks for the children
+again, and Eloquent goes round in circles, with this package or without. Name it in the query instead:
+`Category::query()->withCount('children')`.
 
 ## Custom column names break the SQL
 

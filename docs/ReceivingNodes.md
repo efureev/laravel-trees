@@ -180,6 +180,7 @@ Category::query()->withCount('descendants')->get();
 
 ## Related
 
+- [Reading](./use-cases/Reading.md), case by case
 - [Collections](./Collections.md) — turning a flat result into a tree
 - [Performance](./Performance.md) — what each of these costs
 - [API Reference](./ApiReference.md) — the complete list

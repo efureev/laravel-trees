@@ -164,6 +164,89 @@ class ConcurrencyTest extends AbstractFunctionalTreeTestCase
     }
 
     /**
+     * The second writer has read where to go, the first one commits, and the second one goes on by the
+     * numbers it has. Both did everything in a transaction.
+     */
+    #[Test]
+    #[Group('K11')]
+    public function aTransactionAloneDoesNotKeepThemApart(): void
+    {
+        static::assertNull($this->raceInTransactions(isLocked: false));
+        static::assertTrue((new HealthyChecker(Category::class))->isBroken());
+    }
+
+    /**
+     * What the documentation tells to do about it. Whoever comes second does not get to read the bounds
+     * before the first one is done.
+     */
+    #[Test]
+    #[Group('K11')]
+    public function aLockOnTheRootDoes(): void
+    {
+        $error = $this->raceInTransactions(isLocked: true);
+
+        static::assertInstanceOf(QueryException::class, $error);
+        static::assertStringContainsString('lock timeout', $error->getMessage());
+        static::assertFalse((new HealthyChecker(Category::class))->isBroken());
+    }
+
+    /**
+     * Puts a node into a branch, and another one ahead of that branch from a second connection as soon
+     * as the bounds have been read.
+     *
+     * @return Throwable|null What the second connection was told
+     */
+    private function raceInTransactions(bool $isLocked): ?Throwable
+    {
+        $root   = $this->createRootNode();
+        $branch = static::model(['title' => 'branch']);
+        $branch->appendTo($root)->save();
+
+        $write = static function (string $connection, string $title, Category $parent) use ($isLocked): void {
+            DB::connection($connection)->transaction(
+                static function () use ($connection, $title, $parent, $isLocked) {
+                    if ($isLocked) {
+                        Category::on($connection)->root()->lockForUpdate()->first();
+                    }
+
+                    $node = new Category(['title' => $title]);
+                    $node->setConnection($connection);
+                    $node->prependTo($parent)->save();
+                }
+            );
+        };
+
+        $rivalRoot = Category::on('rival')->whereKey($root->getKey())->sole();
+        $hasRun    = false;
+        $error     = null;
+
+        DB::connection('rival')->statement("SET lock_timeout = '300ms'");
+        DB::listen(
+            static function (QueryExecuted $query) use ($write, $rivalRoot, &$hasRun, &$error) {
+                $isRead = str_starts_with($query->sql, 'select') && !str_contains($query->sql, 'for update');
+
+                if ($hasRun || !$isRead) {
+                    return;
+                }
+
+                $hasRun = true;
+
+                try {
+                    $write('rival', 'rival', $rivalRoot);
+                } catch (Throwable $e) {
+                    $error = $e;
+                }
+            }
+        );
+
+        $write((string)config('database.default'), 'mine', $branch);
+
+        static::assertTrue($hasRun);
+
+        return $error;
+    }
+
+    /**
      * A listener of the application takes its time. Whoever gets in meanwhile is done before the
      * room is made, so the place is worked out from what they left.
      */

@@ -163,5 +163,6 @@ What happens to the children of a deleted node is a strategy set on the builder.
 
 ## Related
 
+- [Models of Your Own](./use-cases/OwnModels.md), case by case
 - [Database Migration](./Migration.md) — the schema that matches this configuration
 - [Tree Shapes](./Basic.md) — single versus multi

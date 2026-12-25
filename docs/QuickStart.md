@@ -54,6 +54,8 @@ use Illuminate\Database\Eloquent\Model;
 class Category extends Model
 {
     use UseTree;
+
+    protected $fillable = ['title', 'parent_id'];
 }
 ```
 
@@ -163,4 +165,5 @@ To remove a node together with its subtree, use `deleteWithChildren()`.
 | Several trees in one table | [Basic Usage](./Basic.md) |
 | Custom column names, UUID or ULID keys | [Advanced Tree Configuration](./AdvancedTreeConfig.md) |
 | To understand why `appendTo()` needs `save()` | [Architecture](./Architecture.md) |
+| The code for anything you want to do | [Every use case](./use-cases/README.md) |
 | To know what this costs and what it forbids | [Limitations](./Limitations.md) |
