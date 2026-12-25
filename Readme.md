@@ -15,42 +15,89 @@
 [![Code Coverage](https://qlty.sh/gh/efureev/projects/laravel-trees/coverage.svg)](https://qlty.sh/gh/efureev/projects/laravel-trees)
 ![PHPStan Level](https://img.shields.io/badge/PHPStan-Level%205-brightgreen?style=flat)
 
-A Laravel package for implementing multi-tree hierarchical structures using the Nested Set Model.
+Trees in the tables you already have: categories, menus, comments, departments. A subtree of any depth, or the way up
+to the root, is **one query**. The package is a trait for Eloquent models, built on the
+[nested set model](https://en.wikipedia.org/wiki/Nested_set_model).
 
-## Overview
+## Example
 
-This package supports Multi-Tree structures (multiple root nodes) and allows movement of nodes between trees.
-It works with various model primary key types: `int`, `uuid`, and `ulid`.
+```php
+use Fureev\Trees\UseTree;
+use Illuminate\Database\Eloquent\Model;
 
-## Key Advantages
+class Category extends Model
+{
+    use UseTree;
 
-- **Multi-Tree Support**: Manage multiple independent trees within the same table
-- **Cross-Tree Operations**: Move nodes between different trees with ease
-- **Flexible Primary Keys**: Works with various key types including `int`, `uuid`, and `ulid`
-- **Comprehensive Tree Health Tools**: Built-in validation and repair utilities for tree integrity
-- **Performance Optimized**: Efficiently retrieves hierarchical data with minimal database queries
-- **Modern PHP Support**: Utilizes modern PHP 8.x features and strict typing
-- **Flexible Configuration**: Highly customizable attribute naming and behavior
-- **Well Documented**: Complete documentation with practical examples
-- **Thoroughly Tested**: Comprehensive test suite ensuring reliability
+    protected $fillable = ['title', 'parent_id'];
+}
+```
 
-### What are nested sets?
+```php
+$catalogue = Category::make(['title' => 'Catalogue']);
+$catalogue->makeRoot()->save();
 
-[Nested Set Model](http://en.wikipedia.org/wiki/Nested_set_model) is an efficient way to store hierarchical data in
-relational databases:
+$phones = $catalogue->children()->create(['title' => 'Phones']);
+$phones->children()->create(['title' => 'Android']);
 
-> The nested set model numbers nodes according to a tree traversal, which visits each node twice, assigning numbers in
-> the order of visiting, and at both visits. This leaves two numbers for each node, which are stored as attributes.
-> Querying becomes inexpensive: hierarchy membership can be tested by comparing these numbers. Updating requires
-> renumbering and is therefore expensive.
+Category::make(['title' => 'Devices'])->insertBefore($phones)->save();
+Category::create(['title' => 'Audio', 'parent_id' => $catalogue->id]);
+```
 
-### Ideal Use Cases
+```text
+Catalogue
+├── Devices
+├── Phones
+│   └── Android
+└── Audio
+```
 
-NSM shows good performance when:
+A branch moves with all it holds, by the parent column like any other field, or to an exact place:
 
-- Trees are updated infrequently
-- Fast retrieval of related nodes is needed
-- Building multi-depth menus or category structures
+```php
+$devices = Category::query()->where('title', 'Devices')->first();
+
+$phones->update(['parent_id' => $devices->id]);
+```
+
+```text
+Catalogue
+├── Devices
+│   └── Phones
+│       └── Android
+└── Audio
+```
+
+One query, however deep the tree is:
+
+```php
+$catalogue->refresh()->descendants;   // => ['Devices', 'Phones', 'Android', 'Audio']
+$phones->ancestors;                   // => ['Catalogue', 'Devices']
+
+$tree = Category::query()->defaultOrder()->get()->toTree();   // the whole tree, linked in memory
+```
+
+## Features
+
+- **One tree in a table, or many**, a tree for each tenant, site or post, with nodes moving between them
+- **Any key**: `int`, `uuid`, `ulid`, or one of your own making, and columns of any name
+- **Every way Eloquent has to write**: `parent_id` from a form, relations, `updateOrCreate()`, observers, soft deletes
+- **Refuses rather than breaks**: a move into its own branch, a second root or a missing parent raise an exception,
+  and not a row is written
+- **Check and repair**: finds a tree that was damaged past the package, and rebuilds it from the parent links
+- **Documentation that is tested**: [every use case](./docs/use-cases/README.md) has its tests, and the examples are run
+  against what the page says, on PHP 8.5 and 8.6
+
+## Is it for you?
+
+| Yes | No |
+|---|---|
+| the tree is read far more often than it is written | nodes are added and moved all the time, in one large tree |
+| you need whole branches, breadcrumbs, counts of what is below | you only ever need the direct children |
+| PostgreSQL | another database: it may work, but is [not tested](./docs/Limitations.md#postgresql-is-the-tested-database) |
+
+A write renumbers the nodes that come after it. [Performance](./docs/Performance.md) has the numbers, and
+[Limitations](./docs/Limitations.md) what the package leaves to you. Read both before you decide.
 
 ## Visualization
 
@@ -64,8 +111,8 @@ NSM shows good performance when:
 - PHP: >= 8.5 (tested on 8.5 and 8.6)
 - Laravel: >= 13.0
 
-It is highly recommended to use a database that supports transactions (like PostgreSQL) to protect tree structures from
-corruption.
+A database with transactions, such as PostgreSQL. Several people editing one tree need a lock as well, see
+[Transactions](./docs/Transactions.md).
 
 ## Installation
 
@@ -73,83 +120,56 @@ corruption.
 composer require efureev/laravel-trees
 ```
 
+There is nothing to register or to publish. [Quick Start](./docs/QuickStart.md) goes on from here, and
+[MigrationGuide.md](./MigrationGuide.md) tells what an upgrade needs.
+
 ## Documentation
 
-- [Concepts](./docs/Concepts.md)
-- [Quick Start](./docs/QuickStart.md)
-- [Tree Shapes](./docs/Basic.md)
-- [Architecture](./docs/Architecture.md)
-- [Advanced Tree Configuration](./docs/AdvancedTreeConfig.md)
-- [Database Migration](./docs/Migration.md)
+**Getting started**
+
+- [Quick Start](./docs/QuickStart.md) — from nothing to a working tree
+- [Concepts](./docs/Concepts.md) — what a nested set is, and the words used here
+- [Tree Shapes](./docs/Basic.md) — one tree in the table, or many
+- [Database Migration](./docs/Migration.md) — the columns, the indexes, a table that has rows already
+- [Advanced Tree Configuration](./docs/AdvancedTreeConfig.md) — column names, key types, tree ids
+
+**Working with trees**
+
 - [Creating Nodes](./docs/CreatingNodes.md)
-- [Managing Nodes](./docs/ManagingNodes.md)
+- [Managing Nodes](./docs/ManagingNodes.md) — moving, promoting, deleting
 - [Retrieving Nodes](./docs/ReceivingNodes.md)
-- [Collections](./docs/Collections.md)
-- [Model Helpers](./docs/Helpers.md)
+- [Collections](./docs/Collections.md) — a result as a tree, breadcrumbs
 - [Soft Deletes](./docs/SoftDeletes.md)
-- [Console Commands](./docs/Console.md)
+- [Events](./docs/Events.md) — which are fired, and what a listener may do
+- [Transactions](./docs/Transactions.md) — rollbacks, retries, two writers at once
+- [Console Output](./docs/Console.md) — a tree as a table
+
+**Use cases**
+
+- [Every use case, one by one](./docs/use-cases/README.md) — the code, the tree before and the tree after
+- [Scenarios](./docs/UseCases.md) — a catalogue, tenants, comments, drag and drop, imports
+- [Use Case Matrix](./docs/UseCaseMatrix.md) — what works on which kind of model, and the test that proves it
+
+**Running it**
+
+- [Performance](./docs/Performance.md) — what every operation costs
+- [Limitations](./docs/Limitations.md) — what the package leaves to you
 - [Health Checks and Fixing](./docs/HealthAndFix.md)
-- [Troubleshooting](./docs/Troubleshooting.md)
-- [API Reference](./docs/ApiReference.md)
-- [Use Cases](./docs/UseCases.md)
-- [Use Case Matrix](./docs/UseCaseMatrix.md)
-- [Performance](./docs/Performance.md)
-- [Limitations](./docs/Limitations.md)
+- [Testing and Seeding](./docs/Testing.md) — trees in the tests of your application
+- [Troubleshooting](./docs/Troubleshooting.md) — from a symptom to its cause
 
-## Testing
+**Reference**
 
-The test suite runs against PostgreSQL. If you don't have PostgreSQL installed locally, use the bundled Docker setup
-(PostgreSQL 18):
+- [API Reference](./docs/ApiReference.md) — every method on one page
+- [Model Helpers](./docs/Helpers.md)
+- [Architecture](./docs/Architecture.md) — how it works inside
 
-```shell
-# Run the whole test suite inside Docker (spins up PostgreSQL 18 automatically)
-composer test:docker       # on PHP 8.5, then on PHP 8.6
-composer test:docker:8.6   # on one of them
-```
+**The project**
 
-The lowest versions of the dependencies the package allows are a build argument away:
+- [Changelog](./CHANGELOG.md)
+- [Migration Guide](./MigrationGuide.md) — what an upgrade needs
+- [Contributing](./CONTRIBUTING.md) — the tests, the gate, what a change needs
 
-```shell
-DEPENDENCIES=lowest composer test:docker:8.5
-```
+## License
 
-Or run the tests directly against an available PostgreSQL instance:
-
-```shell
-DB_HOST=localhost DB_PORT=5432 DB_DATABASE=forge DB_USERNAME=forge DB_PASSWORD=forge composer test
-# or
-./vendor/bin/phpunit --testdox
-```
-
-### The full gate
-
-`gate` runs the same three checks CI does, in the same order, and stops at the first failure:
-PHPStan, PHPCS, PHPUnit.
-
-```shell
-composer gate:docker       # inside Docker, PostgreSQL included, on PHP 8.5 and 8.6
-composer gate:docker:8.5   # on one of them
-composer gate              # against a PostgreSQL you already have running
-```
-
-The individual steps are `composer phpstan`, `composer phpcs` and `composer test`.
-
-`composer test-cover:docker` writes a coverage report to `storage/coverage`. It runs on PHP 8.5 only:
-the coverage driver does not support 8.6 yet.
-
-### Mutation testing
-
-Coverage tells which lines the tests run, not whether they would notice a mistake there.
-[Infection](https://infection.github.io) makes the mistakes: it turns `<` into `<=`, drops a call, swaps
-the branches of a condition, one at a time all over `src/`, and runs the tests against each. A change that
-no test notices is reported as escaped.
-
-```shell
-composer mutation:docker                                 # all of src/: the better part of an hour
-MUTATION_ARGS="src/Table.php" composer mutation:docker   # one file
-MUTATION_ARGS="--threads=4" composer mutation:docker     # with fewer processes at once
-```
-
-The reports go to `storage/mutation`; `infection.html` shows every change in its place. Like coverage, it runs
-on PHP 8.5 only. An escaped mutant is a question rather than an error: some of them do the same as the
-original. What is left out, and why, is written in `infection.json5`.
+[MIT](./LICENSE)

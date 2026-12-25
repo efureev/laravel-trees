@@ -143,6 +143,7 @@ has no children.
 
 ## Related
 
+- [The Trash](./use-cases/Trash.md), case by case
 - [Managing Nodes](./ManagingNodes.md) — deleting and its strategies
 - [Limitations](./Limitations.md#a-trashed-node-keeps-its-place) — the constraint in one line
 - [Retrieving Nodes](./ReceivingNodes.md) — `childrenWithTrashed`, `parentWithTrashed`

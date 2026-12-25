@@ -8,6 +8,7 @@
 /.github            export-ignore
 /.gitignore         export-ignore
 /.phpcs.xml         export-ignore
+/CONTRIBUTING.md    export-ignore
 /docker-compose.yml export-ignore
 /docs               export-ignore
 /infection.json5    export-ignore

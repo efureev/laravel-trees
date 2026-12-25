@@ -1,7 +1,7 @@
 # Use Case Matrix
 
-> Everything you can do to a tree, what comes of it, and the test that proves it. For whole
-> scenarios with code see [Use Cases](./UseCases.md).
+> Everything you can do to a tree, on which kind of model, and the test that proves it. The same cases with
+> code, the tree before and the tree after are [described one by one](./use-cases/README.md).
 
 ## How to read it
 
@@ -39,6 +39,8 @@ cell that says something else, or a public method without a case fails the build
 
 ## Creating
 
+[With code](./use-cases/Creating.md)
+
 | ID | Use case | How | One tree | One tree, trash | Many trees | Many trees, trash |
 |---|---|---|---|---|---|---|
 | C01 | The first root | `makeRoot()->save()` | ✓ | ✓ | ✓ | ✓ |
@@ -63,6 +65,8 @@ cell that says something else, or a public method without a case fails the build
 | C23 | A root in a tree that has one | `setTree($taken)->makeRoot()->save()` | – | – | ✗ | ✗ |
 
 ## Moving
+
+[With code](./use-cases/Moving.md)
 
 | ID | Use case | How | One tree | One tree, trash | Many trees | Many trees, trash |
 |---|---|---|---|---|---|---|
@@ -94,6 +98,8 @@ cell that says something else, or a public method without a case fails the build
 
 ## Deleting
 
+[With code](./use-cases/Deleting.md)
+
 | ID | Use case | How | One tree | One tree, trash | Many trees | Many trees, trash |
 |---|---|---|---|---|---|---|
 | D01 | A node and everything below it, every node in turn | `deleteWithChildren()` | ✓ | ✓ | ✓ | ✓ |
@@ -112,6 +118,8 @@ D01, D02, D10 and D11 are done twice for each node: through an object just read,
 was read before somebody else's write.
 
 ## The trash
+
+[With code](./use-cases/Trash.md)
 
 | ID | Use case | How | One tree | One tree, trash | Many trees | Many trees, trash |
 |---|---|---|---|---|---|---|
@@ -137,6 +145,8 @@ was read before somebody else's write.
 | R20 | The sibling next to a trashed one: the adjacent, and the closest living | `nextSibling()`, `nextSiblings()->defaultOrder()->first()` | – | ✓ | – | ✓ |
 
 ## Reading
+
+[With code](./use-cases/Reading.md)
 
 | ID | Use case | How | One tree | One tree, trash | Many trees | Many trees, trash |
 |---|---|---|---|---|---|---|
@@ -165,6 +175,8 @@ was read before somebody else's write.
 
 ## Collections and tables
 
+[With code](./use-cases/Collections.md)
+
 | ID | Use case | How | One tree | One tree, trash | Many trees | Many trees, trash |
 |---|---|---|---|---|---|---|
 | T01 | A flat result becomes a tree, without a query | `toTree()` | ✓ | ✓ | ✓ | ✓ |
@@ -179,6 +191,8 @@ was read before somebody else's write.
 | T10 | A branch in the console | `Table::fromModel($node)` | ✓ | ✓ | ✓ | ✓ |
 
 ## Checking and repairing
+
+[With code](./use-cases/Repairing.md)
 
 | ID | Use case | How | One tree | One tree, trash | Many trees | Many trees, trash |
 |---|---|---|---|---|---|---|
@@ -198,6 +212,8 @@ was read before somebody else's write.
 | S01 | The tree columns, added and dropped | `Migrate::columnsFromModel()`, `dropColumns()` | ✓ | ✓ | ✓ | ✓ |
 
 ## Listeners and transactions
+
+[With code](./use-cases/Listeners.md)
 
 | ID | Use case | How | One tree | One tree, trash | Many trees | Many trees, trash |
 |---|---|---|---|---|---|---|
@@ -235,6 +251,8 @@ All the work is done by the events of the model, so a write without them leaves 
 
 ## Models of their own
 
+[With code](./use-cases/OwnModels.md)
+
 These need a model or a setup that the shapes above do not have.
 
 | ID | Use case | Test |
@@ -249,7 +267,7 @@ These need a model or a setup that the shapes above do not have.
 | K08 | Trees narrowed by attributes, `getScopeAttributes()` | `ScopedQueryTest::theScopeAttributeReachesTheQuery`, `ScopedQueryTest::theScopeAttributeReachesAnEagerLoad`, `ScopedQueryTest::aNodeIsCreatedByParentIdBeforeItsScopeIsFilledIn` |
 | K09 | A model on another connection | `ConnectionTest::theShiftRunsOnTheModelsOwnConnection`, `ConnectionTest::theTreeIsBuiltCorrectlyOnAnotherConnection` |
 | K10 | A delete that cascades through the models | `CascadingDeleteTest::aCascadeTakesTheWholeBranch` |
-| K11 | Two writers at once: a broken tree without a transaction, a wait with one | `ConcurrencyTest::twoWritersWithoutATransactionCorruptTheTree`, `ConcurrencyTest::aTransactionKeepsTheSecondWriterOut`, `ConcurrencyTest::aWriterWhoCameWhileAListenerRanIsReckonedWith` |
+| K11 | Two writers at once: a broken tree, in transactions as well; with a lock on the root the second one waits | `ConcurrencyTest::twoWritersWithoutATransactionCorruptTheTree`, `ConcurrencyTest::aTransactionKeepsTheSecondWriterOut`, `ConcurrencyTest::aWriterWhoCameWhileAListenerRanIsReckonedWith`, `ConcurrencyTest::aTransactionAloneDoesNotKeepThemApart`, `ConcurrencyTest::aLockOnTheRootDoes` |
 | K12 | Large and deep trees | `LargeTreeTest::theShiftReachesTheFarEndOfALargeTree`, `LargeTreeTest::aDeepChainIsWalkedWithoutRunningOutOfStack`, `LargeTreeTest::aMillionNodesAcrossTenTrees` |
 | K13 | A model, or a trait next to the package's, that overrides methods of Eloquent, or writes its row with statements of its own | `ModelOverridesTest::aModelThatOverridesEloquentKeepsItsTree`, `ModelOverridesTest::aConditionOnTheUpdateDecidesOnTheMoveAsWell`, `ModelOverridesTest::aConditionOnTheDeleteLeavesTheBranchAlone`, `ModelOverridesTest::aConditionOnTheDeleteLeavesALeafAlone`, `ModelOverridesTest::theValuesTheModelInsertsAreItsOwn`, `ModelOverridesTest::aDeleteByAQueryOfTheApplicationsMovesNoChildren`, `OwnStatementsTest::aMoveWrittenByTheModelItselfIsMade`, `OwnStatementsTest::anOrderWrittenByTheModelItselfIsKept`, `OwnStatementsTest::aMoveTheModelDidNotWriteIsNotMade`, `OwnStatementsTest::aDeleteMadeByTheModelItselfHandsTheChildrenOver`, `OwnStatementsTest::aRowThatIsMarkedInsteadKeepsItsPlace`, `OwnStatementsTest::aValueThatIsNeverTheSameTwiceDoesNotHoldTheMoveUp`, `OwnStatementsTest::aRevisionRaisedByTheUpdateItselfGoesAlongWithTheMove`, `OwnStatementsTest::aCounterRaisedByAQueryIsNotTheUpdate`, `OwnStatementsTest::aVersionRaisedWithACounterGoesAlongWithTheMove`, `OwnStatementsTest::aParentGivenByAListenerIsHeededWithTheVersionRaisedFirst`, `OwnStatementsTest::aSecondRootWrittenByTheModelItselfIsReported`, `OwnStatementsTest::aRowThatIsGoneByNowIsNotFollowed`, `OptimisticLockTest::aRowThatSomebodyElseHasChangedKeepsItsPlace`, `OptimisticLockTest::aDeleteGoesByTheRowAsItIsNow` |
 | K14 | A listener called ahead of the package's: registered in `booting()`, or by a trait named before `UseTree` | `EarlyListenerTest::aNodeAddedAheadOfTheMoveIsReckonedWith`, `EarlyListenerTest::aNodeSavedAheadOfItsDeleteHandsItsChildrenOver`, `EarlyListenerTest::theFirstRootIsSavedAgain`, `EarlyListenerTest::aNodeIsSavedAgainWhereItWasPut`, `EarlyListenerTest::aBranchSavedAheadOfItsDeleteGoesAsAWhole`, `EarlyListenerTest::nodesAddedAheadOfTheGapBeingClosedAreReckonedWith`, `EarlyListenerTest::aRowThatIsPlacedAfterTheInsertIsPlacedBeforeItIsSavedAgain`, `EarlyListenerTest::theParentIsAmongTheChanges`, `EarlyListenerTest::aListenerThatAnswersDoesNotKeepThePackageFromItsWork`, `EarlyListenerTest::aListenerThatAnswersDoesNotLetARootGoFromAboveItsChildren`, `EarlyListenerTest::anAnswerToUpdatingDoesNotKeepThePackageFromReadingTheTarget`, `EarlyListenerTest::aNodeSavedAgainAfterItsMoveStaysWhereItWasPut`, `PromotionHeardTest::anAnswerAheadOfThePackageDoesNotKeepANodeFromBecomingARoot`, `EarlyListenerTest::anAnswerToSavingDoesNotKeepANodeFromFollowingItsParentColumn`, `EarlyListenerTest::aNodeTheListenerHasMovedChangesPlacesWithItsSibling`, `EarlyListenerTest::aForcedSaveLeavesANodeWhereTheListenerHasPutIt`, `ListenerCombinationsTest::aParentGivenAheadOfThePackageDoesNotStayWithARoot`, `EarlyListenerTest::aForcedSaveDoesNotForceTheOnesAfterIt`, `EarlyListenerTest::aQueryOfTheListenersForTheSameColumnsIsNotTheUpdate`, `EarlyListenerTest::aRowPlacedAfterTheInsertIsNotPlacedAgainByTheNextSave` |
@@ -378,6 +396,7 @@ does it on PHP 8.6.
 
 ## Related
 
-- [Use Cases](./UseCases.md) — six scenarios from start to finish
+- [Every use case, one by one](./use-cases/README.md) — with code
+- [Use Cases](./UseCases.md) — whole scenarios from start to finish
 - [API Reference](./ApiReference.md) — every method on one page
 - [Limitations](./Limitations.md) — what the package does not do for you

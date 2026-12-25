@@ -118,9 +118,10 @@ Most broken trees come from three things, all avoidable:
 1. **Deleting or updating through a query.** Go through the model —
    [Limitations](./Limitations.md#never-delete-through-a-query).
 2. **A move interrupted halfway.** Wrap writes in a transaction; the package opens none.
-3. **Concurrent writes to one tree.** Serialise them.
+3. **Concurrent writes to one tree.** Lock the root first — [Transactions](./Transactions.md#two-writers-at-once).
 
 ## Related
 
+- [Checking and Repairing](./use-cases/Repairing.md) — every kind of damage, with the tree before and after
 - [Troubleshooting](./Troubleshooting.md) — symptoms and what they mean
 - [Limitations](./Limitations.md) — why these three cause the damage

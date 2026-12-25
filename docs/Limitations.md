@@ -8,7 +8,7 @@
 | Area | The limit |
 |---|---|
 | [Transactions](#the-package-opens-no-transactions) | The package opens none. Wrapping is on you |
-| [Concurrency](#there-is-no-locking) | No locking. Two parallel moves can corrupt a tree |
+| [Concurrency](#there-is-no-locking) | No locking. Two parallel writes can corrupt a tree, in transactions too |
 | [Write cost](#writes-touch-half-the-tree) | Insert, move and delete shift the bounds of everything after them |
 | [Deleting](#never-delete-through-a-query) | A query-level `delete()` breaks the tree, permanently |
 | [Quiet writes](#quiet-writes-go-past-the-tree) | `saveQuietly()`, `deleteQuietly()` and `withoutEvents()` switch the package off |
@@ -49,11 +49,23 @@ database does nothing unless you open a transaction.
 
 ## There is no locking
 
-No statement in the package takes a row or table lock. Two requests moving nodes inside the same
-tree at the same time will interleave their bound shifts, and the result is not a tree.
+The package never locks a tree. Two requests that write to the same tree at the same time read the same bounds, and
+the result is not a tree. A transaction around each of them does not help: the second one may have read the bounds
+before the first has committed.
 
-If concurrent writes are possible in your application, serialise them yourself — a lock on the
-tree id, a queue with one worker per tree, or `SELECT ... FOR UPDATE` around the operation.
+If that can happen in your application, let the second one wait. Lock the root before the write, inside the
+transaction:
+
+```php
+DB::transaction(static function () use ($node, $target) {
+    Category::root()->lockForUpdate()->first();
+
+    $node->appendTo($target)->save();
+});
+```
+
+[Transactions](./Transactions.md#two-writers-at-once) has the rest: many trees, a tree that has no root yet, other ways
+to do it.
 
 ## Writes touch half the tree
 
@@ -225,6 +237,7 @@ casts on every write, on the hot path, to catch a mistake in the call.
 
 ## Related
 
+- [Transactions](./Transactions.md) — how to deal with the first two
 - [Performance](./Performance.md) — what each operation costs and how to keep it down
 - [Managing Nodes](./ManagingNodes.md) — the correct way to move and delete
 - [Health Checks and Fixing](./HealthAndFix.md) — detecting and repairing a broken tree

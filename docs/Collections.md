@@ -76,3 +76,9 @@ $tree = $collection->sortBy('lft')->toTree();
 
 `linkNodes()` is what `toTree()` uses internally, and it is safe to call twice — the second call
 does nothing, unless nodes came or went in between, or the first one was told to leave `parent` alone.
+
+## Related
+
+- [Collections and Tables](./use-cases/Collections.md), case by case
+- [Retrieving Nodes](./ReceivingNodes.md) — the queries these results come from
+- [Console Output](./Console.md) — a tree as a table

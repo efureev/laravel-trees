@@ -209,6 +209,8 @@ bounds, and the children are not moved. See [Soft Deletes](./SoftDeletes.md).
 
 ## Related
 
+- [Moving](./use-cases/Moving.md) and [Deleting](./use-cases/Deleting.md), case by case
+- [Events](./Events.md) — what a listener may do
 - [Creating Nodes](./CreatingNodes.md) — the positioning methods in detail
 - [Limitations](./Limitations.md) — transactions, concurrency, query-level writes
 - [Troubleshooting](./Troubleshooting.md) — when a tree has gone wrong

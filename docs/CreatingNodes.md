@@ -89,6 +89,7 @@ The shift is one `UPDATE`, but it touches every node positioned after the new on
 
 ## Related
 
+- [Creating](./use-cases/Creating.md), case by case
 - [Managing Nodes](./ManagingNodes.md) — moving and deleting what you created
 - [Tree Shapes](./Basic.md) — single versus multi
 - [Quick Start](./QuickStart.md) — the whole flow end to end
