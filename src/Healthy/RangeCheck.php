@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Fureev\Trees\Healthy;
 
-use Fureev\Trees\QueryBuilderV2;
 use Illuminate\Database\Query\Builder;
 
 /**
@@ -34,21 +33,15 @@ final readonly class RangeCheck extends AbstractCheck
         $isMulti = $this->model->isMulti();
         $tree    = $isMulti ? (string)$this->model->treeAttribute() : null;
 
-        /** @var QueryBuilderV2 $builder */
-        $builder = $this->model->newNestedSetQuery();
-
-        $perTree = $builder
-            ->toBase()
+        $perTree = $this->nodes([])
             ->selectRaw("max($wrapped) as bound, count(*) as nodes");
 
         if ($tree !== null) {
             $perTree->addSelect($tree)->groupBy($tree);
         }
 
-        return $this->model->newNestedSetQuery()
-            ->toBase()
-            ->newQuery()
+        return $perTree->newQuery()
             ->fromSub($perTree, 't')
-            ->whereRaw('t.bound <> t.nodes * 2');
+            ->whereRaw("{$grammar->wrap('t.bound')} <> {$grammar->wrap('t.nodes')} * 2");
     }
 }

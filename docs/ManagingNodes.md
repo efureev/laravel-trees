@@ -175,7 +175,8 @@ protected static function booted(): void
 Return `false` or nothing. Any other value keeps the event from the listeners after it — and
 `fn($node) => $node->slug = Str::slug($node->title)` returns one. The package does its work regardless,
 with one exception: a `saving` listener registered before the package's, in `booting()` or in a trait
-named before `UseTree`, that returns a value leaves a move undone.
+named before `UseTree`, that returns a value leaves a move undone when nothing else about the node has
+changed.
 
 A listener may also save the node it is called for: to note who deleted it, or to give a new node a
 slug made of its key. The node stays where it was put.

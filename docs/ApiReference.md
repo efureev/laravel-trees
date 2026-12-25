@@ -136,7 +136,7 @@ On the model statically, or on any `QueryBuilderV2`.
 | `prev()` / `next()` | the node immediately before / after, anywhere in the tree |
 | `prevNodes()` / `nextNodes()` | everything before / after; `nextNodes()` **includes the node's own descendants** |
 | `siblings()` / `siblingsAndSelf()` | nodes sharing a parent |
-| `prevSibling()` / `nextSibling()` | the adjacent sibling |
+| `prevSibling()` / `nextSibling()` | the adjacent sibling. A trashed one counts: a query that does not see it finds nobody, and `nextSiblings()->defaultOrder()->first()` or `prevSiblings()->defaultOrder(SORT_DESC)->first()` passes over it |
 | `prevSiblings()` / `nextSiblings()` | siblings before / after |
 | `descendantsQuery(?int $level = null, bool $andSelf = false, bool $backOrder = false)` | the subtree, optionally depth-limited |
 | `parents(?int $level = null, bool $andSelf = false)` | the ancestors, root first (**reorders**) |
@@ -271,7 +271,8 @@ to the model and to its query builder, and helpers for its own queries:
 `bootUseNestedSet()`, `beforeInsert()`, `afterInsert()`, `beforeUpdate()`, `afterUpdate()`,
 `beforeSave()`, `afterSave()`, `beforeDelete()`, `afterDelete()`, `beforeRestore()`,
 `afterRestore()`, `aroundInsertStatement()`, `aroundUpdateStatement()`, `aroundDeleteStatement()`,
-`insert()`, `insertGetId()`, `update()`, `delete()`, `forceDelete()`, `getDirty()`, `newEloquentBuilder()`, `newCollection()`, `trace()`,
+`insert()`, `insertGetId()`, `update()`, `delete()`, `forceDelete()`,
+`forPageAfterId()`, `forPageBeforeId()`, `getDirty()`, `newEloquentBuilder()`, `newCollection()`, `trace()`,
 `treeCondition()`, `applyNestedSetScope()`, `whereNodeBetween()`, `getNodeData()`,
 `getPlainNodeData()`, `getNodeBounds()`, `wrappedColumns()`, `wrappedKey()`, `wrappedTable()`,
 `newNestedSetQuery()`, `newScopedQuery()`, `isForceSaving()`, `initializeUseTree()`, `uniqueIds()`.

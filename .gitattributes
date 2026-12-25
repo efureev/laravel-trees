@@ -10,6 +10,7 @@
 /.phpcs.xml         export-ignore
 /docker-compose.yml export-ignore
 /docs               export-ignore
+/infection.json5    export-ignore
 /phpstan.neon       export-ignore
 /phpunit.xml        export-ignore
 /tests              export-ignore

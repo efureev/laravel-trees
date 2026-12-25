@@ -67,5 +67,12 @@ $collection->fillMissingIntermediateNodes();  // add the ancestors that are abse
 $collection->linkNodes();                     // fill in parent/children relations, no queries
 ```
 
+The nodes keep the order they are in, and the ones that are added go to the end. When some siblings
+were found and others are fetched, put them in tree order before you build the tree:
+
+```php
+$tree = $collection->sortBy('lft')->toTree();
+```
+
 `linkNodes()` is what `toTree()` uses internally, and it is safe to call twice — the second call
-does nothing.
+does nothing, unless nodes came or went in between, or the first one was told to leave `parent` alone.

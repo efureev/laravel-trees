@@ -7,6 +7,7 @@ namespace Fureev\Trees\Tests\Functional\Tree\Uno;
 use Fureev\Trees\Tests\Functional\AbstractFunctionalTreeTestCase;
 use Fureev\Trees\Tests\Functional\Concerns\BuildsNodes;
 use Fureev\Trees\Tests\models\v5\OverridingCategory;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -123,6 +124,34 @@ class ModelOverridesTest extends AbstractFunctionalTreeTestCase
         );
     }
 
+    #[Test]
+    #[Group('K13')]
+    public function aConditionOnTheDeleteLeavesALeafAlone(): void
+    {
+        $root = $this->node('root');
+        $lock = $this->node('locked', $root);
+        $this->node('b', $root);
+        $before = $this->shape();
+
+        $lock->delete();
+
+        static::assertSame($before, $this->shape());
+    }
+
+    /**
+     * What a model makes of its values on the way to the table is what gets there.
+     */
+    #[Test]
+    #[Group('K13')]
+    public function theValuesTheModelInsertsAreItsOwn(): void
+    {
+        $root = $this->node('root');
+        $a    = $this->node(' a ', $root);
+
+        static::assertSame(' a ', $a->title);
+        static::assertSame(['root', 'a'], array_keys($this->shape()));
+    }
+
     /**
      * A query for the row of the node with a condition of its own is not a delete of the node, and
      * neither is one for a node that is gone.
@@ -139,6 +168,12 @@ class ModelOverridesTest extends AbstractFunctionalTreeTestCase
 
         static::assertSame(0, $query()->where('title', 'someone else')->delete());
         static::assertSame($before, $this->shape());
+
+        // One that finds the row goes past the tree, like any other query of the application's.
+        DB::beginTransaction();
+        static::assertSame(1, $query()->where('title', 'a')->delete());
+        static::assertSame(array_replace(array_diff_key($before, ['a' => 1]), ['a1' => '3-4 L2 ?']), $this->shape());
+        DB::rollBack();
 
         $a->delete();
         static::assertSame(0, $query()->delete());

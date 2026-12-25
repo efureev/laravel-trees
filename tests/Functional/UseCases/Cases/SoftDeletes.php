@@ -352,4 +352,28 @@ trait SoftDeletes
 
         $this->assertForest('root(~a(~a1) b)');
     }
+
+    #[Test]
+    #[Group('R20')]
+    public function theNeighbourOfATrashedNode(): void
+    {
+        $this->plant('root(a b c d)');
+        $this->node('b')->delete();
+        $this->node('c')->delete();
+        $a = $this->node('a');
+        $d = $this->node('d');
+
+        // The one that borders the node, seen or not, whatever the order of the words.
+        static::assertNull($a->nextSibling()->first());
+        static::assertNull($d->prevSibling()->first());
+        static::assertSame('b', $a->nextSibling()->withTrashed()->first()?->title);
+        static::assertSame('b', $a->withTrashed()->nextSibling()->first()?->title);
+        static::assertSame('c', $d->prevSibling()->withTrashed()->first()?->title);
+
+        // The closest of those that can be seen.
+        static::assertSame('d', $a->nextSiblings()->defaultOrder()->first()?->title);
+        static::assertSame('a', $d->prevSiblings()->defaultOrder(SORT_DESC)->first()?->title);
+        static::assertNull($a->prevSiblings()->defaultOrder(SORT_DESC)->first());
+        static::assertNull($d->nextSiblings()->defaultOrder()->first());
+    }
 }

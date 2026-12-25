@@ -93,6 +93,10 @@ class ExtensionPointsTest extends AbstractFunctionalTreeTestCase
         }
 
         static::assertSame(3, RefusingCategory::query()->count());
+
+        // A leaf has nothing to refuse for.
+        static::assertTrue($leaf->refresh()->delete());
+        static::assertSame(2, RefusingCategory::query()->count());
     }
 
     /**

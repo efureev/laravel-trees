@@ -9,6 +9,7 @@ use Fureev\Trees\Tests\Functional\Concerns\BuildsNodes;
 use Fureev\Trees\Tests\models\v5\StampedCategory;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * The parent of a node changed through another object. The one in hand still names the old one,
@@ -118,5 +119,30 @@ class StaleParentTest extends AbstractFunctionalTreeTestCase
         }
 
         $this->assertHealthy();
+    }
+
+    /**
+     * A form sends the parent along whether it was changed or not, and as text. The object has not
+     * heard that the node is there already, which does not make it a move to the end of the row.
+     */
+    #[Test]
+    #[Group('K25')]
+    #[TestWith([false])]
+    #[TestWith([true])]
+    public function theParentTheRowHasAlreadyIsNotAMove(bool $isText): void
+    {
+        [
+            'a' => $a,
+            'b' => $b,
+        ] = $this->staleTree();
+        $this->node('b2', $b);
+        $before = $this->shape();
+
+        $a->parent_id = $isText ? (string)$b->getKey() : $b->getKey();
+        $a->save();
+
+        static::assertSame($before, $this->shape());
+        static::assertSame($this->fresh($a)->leftValue(), $a->leftValue());
+        static::assertSame($this->fresh($a)->levelValue(), $a->levelValue());
     }
 }

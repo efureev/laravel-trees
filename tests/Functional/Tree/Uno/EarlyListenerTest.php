@@ -416,4 +416,160 @@ class EarlyListenerTest extends AbstractFunctionalTreeTestCase
             $this->shape()
         );
     }
+
+    /**
+     * The parent is written, so the node has to go there.
+     */
+    #[Test]
+    #[Group('K14')]
+    #[Group('F80')]
+    #[Group('fixes')]
+    public function anAnswerToSavingDoesNotKeepANodeFromFollowingItsParentColumn(): void
+    {
+        $root = $this->node('root');
+        $a    = $this->node('a', $root);
+        $b    = $this->node('b', $root);
+        $this->node('b1', $b);
+        $b = $this->fresh($b);
+
+        EarlyListenerCategory::$listeners['saving'] = static fn() => 'an-answer';
+
+        $b->parent_id = $a->getKey();
+        $b->save();
+
+        static::assertSame(
+            [
+                'root' => '1-8 L0 -',
+                'a'    => '2-7 L1 root',
+                'b'    => '3-6 L2 a',
+                'b1'   => '4-5 L3 b',
+            ],
+            $this->shape()
+        );
+    }
+
+    /**
+     * The node keeps its parent as far as this object knows, so there is no such change to write. The
+     * row has another one by now.
+     */
+    #[Test]
+    #[Group('K14')]
+    #[Group('F45')]
+    #[Group('fixes')]
+    #[TestWith(['insertBefore', '2-5 L1 root'])]
+    #[TestWith(['insertAfter', '4-7 L1 root'])]
+    public function aNodeTheListenerHasMovedChangesPlacesWithItsSibling(string $where, string $place): void
+    {
+        $root = $this->node('root');
+        $a    = $this->node('a', $root);
+        $x    = $this->node('x', $root);
+        $b    = $this->node('b', $root);
+        $this->node('b1', $b);
+        $b = $this->fresh($b);
+
+        EarlyListenerCategory::updating(
+            function (EarlyListenerCategory $node) use ($x) {
+                if ($node->title === 'edited') {
+                    $this->fresh($node)->appendTo($this->fresh($x))->save();
+                }
+            }
+        );
+
+        $b->fill(['title' => 'edited'])->$where($this->fresh($a))->save();
+
+        static::assertSame($place, $this->shape()['edited']);
+        $this->assertHealthy();
+    }
+
+    /**
+     * A forced save writes the parent as it is, and that is what the row says by then.
+     */
+    #[Test]
+    #[Group('K14')]
+    #[Group('F45')]
+    #[Group('fixes')]
+    #[TestWith([true])]
+    #[TestWith([false])]
+    public function aForcedSaveLeavesANodeWhereTheListenerHasPutIt(bool $isBesideItself): void
+    {
+        $root = $this->node('root');
+        $x    = $this->node('x', $root);
+        $b    = $this->fresh($this->node('b', $root));
+
+        $isDone = false;
+        EarlyListenerCategory::updating(
+            function (EarlyListenerCategory $node) use ($x, &$isDone) {
+                if (!$isDone) {
+                    $isDone = true;
+                    $this->fresh($node)->appendTo($this->fresh($x))->save();
+                }
+            }
+        );
+
+        ($isBesideItself ? $b->insertAfter($this->fresh($b)) : $b)->forceSave();
+
+        static::assertSame(['root' => '1-6 L0 -', 'x' => '2-5 L1 root', 'b' => '3-4 L2 x'], $this->shape());
+        static::assertSame($x->getKey(), $b->parentValue());
+    }
+
+    /**
+     * Forced is one save, and not the one a listener makes after it.
+     */
+    #[Test]
+    #[Group('K14')]
+    public function aForcedSaveDoesNotForceTheOnesAfterIt(): void
+    {
+        $a       = $this->fresh($this->node('a', $this->node('root')));
+        $updates = 0;
+        EarlyListenerCategory::updated(
+            static function (EarlyListenerCategory $node) use (&$updates) {
+                if (++$updates < 3) {
+                    $node->save();
+                }
+            }
+        );
+
+        $a->forceSave();
+
+        static::assertSame(1, $updates);
+    }
+
+    /**
+     * The values tell the update of the node from another query for its row.
+     */
+    #[Test]
+    #[Group('K14')]
+    public function aQueryOfTheListenersForTheSameColumnsIsNotTheUpdate(): void
+    {
+        $root = $this->node('root');
+        $a    = $this->node('a', $root);
+        $b    = $this->fresh($this->node('b', $root));
+        EarlyListenerCategory::updating(
+            static function (EarlyListenerCategory $node) {
+                $node->newQuery()->whereKey($node->getKey())->update(['title' => 'theirs']);
+
+                return false;
+            }
+        );
+
+        static::assertFalse($b->fill(['title' => 'mine'])->insertBefore($this->fresh($a))->save());
+        static::assertSame(['root' => '1-6 L0 -', 'a' => '2-3 L1 root', 'theirs' => '4-5 L1 root'], $this->shape());
+    }
+
+    /**
+     * Placed once is placed for good.
+     */
+    #[Test]
+    #[Group('K14')]
+    public function aRowPlacedAfterTheInsertIsNotPlacedAgainByTheNextSave(): void
+    {
+        $root = $this->node('root');
+        $this->node('a', $root);
+
+        $new = static::model(['title' => 'new'])->prependTo($this->fresh($root));
+        $new->saveOrIgnore();
+        $new->fill(['title' => 'saved'])->save();
+
+        static::assertSame(['root' => '1-6 L0 -', 'a' => '4-5 L1 root', 'saved' => '2-3 L1 root'], $this->shape());
+    }
 }

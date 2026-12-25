@@ -7,6 +7,7 @@ namespace Fureev\Trees\Tests\Functional;
 use Fureev\Trees\Table;
 use Fureev\Trees\Tests\models\v5\Category;
 use Illuminate\Console\BufferedConsoleOutput;
+use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 use ReflectionClass;
 use ReflectionMethod;
@@ -191,5 +192,66 @@ class TableTest extends AbstractFunctionalTreeTestCase
 
         static::assertStringNotContainsString('Level', $rendered);
         static::assertStringContainsString('Label', $rendered);
+    }
+
+    /**
+     * The whole picture: the depth, the marks of a node with children and of one without, the
+     * columns in the order asked for and the total.
+     */
+    #[Test]
+    #[Group('T09')]
+    public function theTableIsDrawnToTheLetter(): void
+    {
+        $table = Table::fromModel($this->buildTree())->setOffset('..');
+
+        static::assertSame(
+            [
+                '| Level | ID       | Label     |',
+                '| 0     |  + 1     | root node |',
+                '| 1     | .. + 2   | child 2.1 |',
+                '| 2     | .... - 3 | child 3.1 |',
+                'Total nodes: 3',
+            ],
+            $this->drawn($table->setExtraColumns(['title' => 'Label']))
+        );
+
+        static::assertSame(
+            [
+                '| ID       | title     | lvl |',
+                '|  + 1     | root node | 0   |',
+                '| .. + 2   | child 2.1 | 1   |',
+                '| .... - 3 | child 3.1 | 2   |',
+                'Total nodes: 3',
+            ],
+            $this->drawn($table->hideLevel()->setExtraColumns(['title', 'lvl']))
+        );
+    }
+
+    #[Test]
+    #[Group('T09')]
+    public function aTableOfNothingHasItsHeadAndItsTotal(): void
+    {
+        static::assertSame(
+            [
+                '| Level | ID | The name of the node |',
+                'Total nodes: 0',
+            ],
+            $this->drawn((new Table())->setExtraColumns(['title' => 'The name of the node']))
+        );
+    }
+
+    /**
+     * What the package puts into the table. The borders are up to Symfony.
+     *
+     * @return list<string>
+     */
+    private function drawn(Table $table): array
+    {
+        $output = new BufferedConsoleOutput();
+        $table->draw($output);
+
+        preg_match_all('/^\|.*\|$|Total nodes: \d+/m', $output->fetch(), $lines);
+
+        return $lines[0];
     }
 }

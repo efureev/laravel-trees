@@ -18,7 +18,11 @@ use PHPUnit\Framework\Attributes\Test;
  *
  * Seeding takes about twelve seconds, so the assertions are grouped into one test rather than
  * paying for the fixture again per case.
+ *
+ * Mutation testing leaves the group out: these take longer than all the others together, and what
+ * they add to them is the size.
  */
+#[Group('large-trees')]
 class LargeTreeTest extends AbstractFunctionalTreeTestCase
 {
     use SeedsLargeTrees;

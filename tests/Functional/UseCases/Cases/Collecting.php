@@ -189,4 +189,22 @@ trait Collecting
         static::assertSame(['b'], $this->labels($printed), $printed);
         static::assertStringContainsString('Total nodes: 1', $printed);
     }
+
+    #[Test]
+    #[Group('T10')]
+    #[Group('F72')]
+    #[Group('fixes')]
+    public function aBranchIsPrintedAsATable(): void
+    {
+        $this->plant(self::SHELF);
+
+        foreach (['b' => ['b', 'b1', 'b11'], 'c' => ['c']] as $title => $labels) {
+            $output = new BufferedOutput();
+            Table::fromModel($this->node($title))->setExtraColumns(['title' => 'Label'])->draw($output);
+            $printed = $output->fetch();
+
+            static::assertSame($labels, $this->labels($printed), $printed);
+            static::assertStringContainsString('Total nodes: ' . count($labels), $printed);
+        }
+    }
 }

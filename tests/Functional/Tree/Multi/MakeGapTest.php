@@ -93,10 +93,12 @@ class MakeGapTest extends AbstractFunctionalTreeTestCase
     {
         $nodes = $this->buildTrees();
 
-        try {
-            FixableMultiCategory::query()->makeGap(1, 2);
-            static::fail('Every tree would have been shifted.');
-        } catch (TreeNeedValueException) {
+        foreach ([FixableMultiCategory::query(), FixableMultiCategory::query()->where('title', '<>', 'x')] as $query) {
+            try {
+                $query->makeGap(1, 2);
+                static::fail('Every tree would have been shifted.');
+            } catch (TreeNeedValueException) {
+            }
         }
 
         static::assertSame(1, $nodes['root_one']->refresh()->leftValue());

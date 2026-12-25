@@ -7,11 +7,13 @@ namespace Fureev\Trees\Tests\Functional\Tree\Multi;
 use Fureev\Trees\Exceptions\Exception;
 use Fureev\Trees\Exceptions\NotSupportedException;
 use Fureev\Trees\Exceptions\UniqueRootException;
+use Fureev\Trees\Healthy\HealthyChecker;
 use Fureev\Trees\Tests\Functional\AbstractFunctionalTreeTestCase;
 use Fureev\Trees\Tests\Functional\Concerns\BuildsNodes;
 use Fureev\Trees\Tests\models\v5\MultiCategory;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 
 /**
  * One root per tree is what `RootCheck` calls healthy and what the documentation promises. Four
@@ -278,5 +280,113 @@ class OneRootPerTreeTest extends AbstractFunctionalTreeTestCase
         $other = $this->node('b', $this->node('other'));
         $other->makeRoot()->forceSave();
         static::assertTrue($other->wasChanged('parent_id'));
+    }
+
+    /**
+     * Backs docs/HealthAndFix.md. The version before let it happen, and the repair does not choose
+     * which of the two is to stay.
+     */
+    #[Test]
+    #[Group('K21')]
+    public function twoRootsAreTakenApart(): void
+    {
+        $this->node('first');
+        $this->node('leaf', $this->node('second'));
+        static::model()->newQuery()->toBase()->update(['tree_id' => 1]);
+
+        static::model()->newQuery()->fixMultiTree();
+        static::assertSame(['RootCheck' => 1], array_filter((new HealthyChecker(MultiCategory::class))->check()));
+
+        $second = MultiCategory::query()->where('title', 'second')->sole();
+        $second->setTree(2)->save();
+
+        static::assertSame(
+            [
+                'first'  => 't1 1-2 L0 -',
+                'second' => 't2 1-4 L0 -',
+                'leaf'   => 't2 2-3 L1 second',
+            ],
+            $this->shape()
+        );
+        $this->assertHealthy();
+    }
+
+    /**
+     * `saveOrIgnore()` writes the row first and the package looks at it afterwards, when the tree is
+     * taken: by the very row.
+     */
+    #[Test]
+    #[Group('K26')]
+    public function aRootThatIsSavedOrIgnoredKeepsTheTreeItWasGiven(): void
+    {
+        MultiCategory::creating(
+            static function (MultiCategory $node) {
+                $node->path = ['seen'];
+            }
+        );
+
+        static::model(['title' => 'first'])->setTree(7)->makeRoot()->saveOrIgnore();
+
+        static::assertSame(['first' => 't7 1-2 L0 -'], $this->shape());
+    }
+
+    /**
+     * Another object has taken the tree to its new id already. There is nothing left to do, and the
+     * root that is in the way is this one.
+     */
+    #[Test]
+    #[TestWith([7, false])]
+    #[TestWith(['7', false])]
+    #[TestWith([7, true])]
+    #[TestWith(['7', true])]
+    public function aRootThatIsInTheTreeAskedForStaysThere(int|string $tree, bool $isPromoted): void
+    {
+        $root = $this->node('root');
+        $this->node('node', $root);
+        $stale = $this->fresh($root);
+
+        $this->fresh($root)->setTree(7)->save();
+        $stale->setTree($tree);
+
+        static::assertTrue($isPromoted ? $stale->makeRoot()->save() : $stale->save());
+
+        static::assertSame(
+            [
+                'root' => 't7 1-4 L0 -',
+                'node' => 't7 2-3 L1 root',
+            ],
+            $this->shape()
+        );
+    }
+
+    /**
+     * Both are given the next free id, and the one that is written first keeps it.
+     */
+    #[Test]
+    #[Group('K29')]
+    public function aTreeStartedWhileANodeIsPromotedIsAnother(): void
+    {
+        $node = $this->node('node', $this->node('root'));
+        $this->node('leaf', $node);
+
+        MultiCategory::updating(
+            function (MultiCategory $node) {
+                if ($node->title === 'node') {
+                    $this->node('started');
+                }
+            }
+        );
+
+        $this->fresh($node)->makeRoot()->save();
+
+        static::assertSame(
+            [
+                'root'    => 't1 1-2 L0 -',
+                'node'    => 't3 1-4 L0 -',
+                'leaf'    => 't3 2-3 L1 node',
+                'started' => 't2 1-2 L0 -',
+            ],
+            $this->shape()
+        );
     }
 }

@@ -127,4 +127,19 @@ class NodeBoundsTest extends AbstractFunctionalTreeTestCase
 
         MultiCategory::query()->whereNodeBetween([1, 6])->get();
     }
+
+    /**
+     * And three values are enough. Neither the word that joins the condition nor its sense has to be
+     * given.
+     */
+    #[Test]
+    public function whereNodeBetweenTakesTheTreeAsTheThirdValue(): void
+    {
+        $this->buildTrees();
+
+        $tree  = MultiCategory::query()->where('title', 'child two')->firstOrFail()->treeValue();
+        $query = MultiCategory::query()->whereNodeBetween([2, 5, $tree])->defaultOrder();
+
+        static::assertSame(['child two', 'leaf two'], $query->pluck('title')->all());
+    }
 }

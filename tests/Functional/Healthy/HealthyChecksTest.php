@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Fureev\Trees\Tests\Functional\Healthy;
 
+use Fureev\Trees\Database\Migrate;
 use Fureev\Trees\Exceptions\Exception;
 use Fureev\Trees\Healthy\DuplicatesCheck;
 use Fureev\Trees\Healthy\HealthyChecker;
@@ -15,9 +16,12 @@ use Fureev\Trees\Healthy\WrongParentCheck;
 use Fureev\Trees\Tests\Functional\AbstractFunctionalTreeTestCase;
 use Fureev\Trees\Tests\Functional\Helpers\TreeBuilder;
 use Fureev\Trees\Tests\models\v5\Category;
+use Fureev\Trees\Tests\models\v5\MultiCategory;
 use Fureev\Trees\Tests\models\v5\NonTreeModel;
+use Illuminate\Database\Schema\Blueprint;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use PHPUnit\Framework\Attributes\Test;
 
 /**
@@ -356,5 +360,35 @@ class HealthyChecksTest extends AbstractFunctionalTreeTestCase
         Category::query()->toBase()->where('id', $leaf->getKey())->update(['parent_id' => $root->getKey()]);
 
         static::assertSame(1, (new WrongParentCheck(Category::class))->check());
+    }
+
+    /**
+     * Every tree is numbered from one, so the bounds that coincide in one tree are met in the next as
+     * well, where nothing is wrong with them.
+     */
+    #[Test]
+    public function boundsThatCoincideAreCountedInTheirOwnTree(): void
+    {
+        Schema::create(
+            (new MultiCategory())->getTable(),
+            static function (Blueprint $table) {
+                $table->id();
+                $table->string('title');
+                Migrate::columnsFromModel($table, MultiCategory::class);
+            }
+        );
+
+        foreach (['one', 'two'] as $title) {
+            $root = new MultiCategory(['title' => $title]);
+            $root->makeRoot()->save();
+
+            foreach (['a', 'b'] as $child) {
+                $root->children()->create(['title' => "$title $child"]);
+            }
+        }
+
+        MultiCategory::query()->where('title', 'one b')->toBase()->update(['lft' => 2, 'rgt' => 3]);
+
+        static::assertSame(2, (new DuplicatesCheck(MultiCategory::class))->check());
     }
 }

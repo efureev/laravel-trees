@@ -98,6 +98,13 @@ may have been loaded before the last write, and changes to it that are not saved
 `fixSubTree()` picks the branch by its bounds. When they take in a node whose parent is somewhere
 else, the damage is not confined to the branch, and the whole tree is repaired.
 
+Two roots in one tree stay two: which of them belongs elsewhere is not in the rows. `RootCheck` goes on
+reporting them until one gets a tree of its own, and takes everything below it along:
+
+```php
+$second->setTree($freeTreeId)->save();
+```
+
 Trashed nodes take part like any other. They keep a place in the numbering, so a repair that
 skipped them would hand their bounds to somebody else.
 

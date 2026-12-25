@@ -110,10 +110,19 @@ work through Laravel's traits:
 ```php
 class Category extends Model
 {
-    use UseTree;
-    use HasUuids;      // or HasUlids
+    // Both traits name the key as the unique id, and PHP wants to know which of the two to ask.
+    use UseTree, HasUuids {          // or HasUlids
+        HasUuids::uniqueIds insteadof UseTree;
+    }
 }
 ```
+
+An integer key stays an integer, whatever else the model identifies itself by: a public `uuid` column
+next to it, named in `uniqueIds()`, changes nothing for the parent column.
+
+A string key is taken for a UUID. For one that is neither a UUID nor a ULID, a code or a slug, write the
+columns out as in [Database Migration](./Migration.md#adding-a-tree-to-an-existing-table), with the
+parent column of the type the key has.
 
 ## Tree identifier type
 

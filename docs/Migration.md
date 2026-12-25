@@ -85,16 +85,54 @@ Dropping the whole table needs none of this.
 
 ## Adding a tree to an existing table
 
-The columns can be added to a populated table, but the rows then have no bounds. Fill them in
-after the migration:
+The columns the package adds take no `null` and have no default, so they do not go onto a table with rows.
+Give them one for the time being. On a table that has a `parent_id` already, write the rest out:
 
 ```php
+Schema::table('categories', static function (Blueprint $table) {
+    $table->unsignedInteger('lft')->default(0);
+    $table->unsignedInteger('rgt')->default(0);
+    $table->unsignedInteger('lvl')->default(0);
+
+    $table->index('rgt', 'categories_rgt_idx');
+    $table->index('parent_id', 'categories_parent_id_idx');
+    $table->index(['lft', 'rgt'], 'categories_lft_idx');
+});
+
 Category::fixTree();   // rebuild the bounds from parent_id
 ```
 
-That requires `parent_id` to already hold the structure. On a multi-tree model the tree column has
-to be filled in as well, and the call is `Category::fixMultiTree()`. See
-[Health Checks and Fixing](./HealthAndFix.md).
+Afterwards take the default away. A row that comes past the package is then refused, instead of
+landing on top of the tree:
+
+```php
+Schema::table('categories', static function (Blueprint $table) {
+    $table->unsignedInteger('lft')->change();
+    $table->unsignedInteger('rgt')->change();
+    $table->unsignedInteger('lvl')->change();
+});
+```
+
+Where there is no `parent_id` either, the package can add all of them. On a multi-tree model the roots
+have to name their trees before the repair; the rest follow their parents:
+
+```php
+Schema::table('categories', static function (Blueprint $table) {
+    $tree = (new Category())->getTreeBuilder();
+    $tree->left()->setDefault(0);
+    $tree->right()->setDefault(0);
+    $tree->level()->setDefault(0);
+    $tree->tree()->setNullable();   // on a multi-tree model
+
+    (new Migrate($tree, $table))->buildColumns();
+});
+
+// fill in parent_id, and tree_id for the roots
+
+Category::query()->fixMultiTree();   // Category::fixTree() for a single tree
+```
+
+See [Health Checks and Fixing](./HealthAndFix.md).
 
 ## Related
 

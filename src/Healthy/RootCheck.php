@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Fureev\Trees\Healthy;
 
-use Fureev\Trees\QueryBuilderV2;
 use Illuminate\Database\Query\Builder;
 
 /**
@@ -28,21 +27,15 @@ final readonly class RootCheck extends AbstractCheck
         $parent = $grammar->wrap((string)$this->model->parentAttribute());
         $tree   = $this->model->isMulti() ? (string)$this->model->treeAttribute() : null;
 
-        /** @var QueryBuilderV2 $builder */
-        $builder = $this->model->newNestedSetQuery();
-
-        $roots = $builder
-            ->toBase()
+        $roots = $this->nodes([])
             ->selectRaw("sum(case when $parent is null then 1 else 0 end) as roots");
 
         if ($tree !== null) {
             $roots->addSelect($tree)->groupBy($tree);
         }
 
-        return $this->model->newNestedSetQuery()
-            ->toBase()
-            ->newQuery()
+        return $roots->newQuery()
             ->fromSub($roots, 'r')
-            ->whereRaw('r.roots <> 1');
+            ->where('r.roots', '<>', 1);
     }
 }

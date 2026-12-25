@@ -202,7 +202,10 @@ final class Table
             throw new InvalidArgumentException('Model must be a node.');
         }
 
-        return self::fromQuery($model->newNestedSetQuery()->descendantsQuery(null, true));
+        $nodes = $model->newNestedSetQuery()->descendantsQuery(null, true)->get();
+
+        // The parent of the top node of a branch is not among them, so it is asked for by name.
+        return self::fromTree($nodes->toTree($nodes->find($model->getKey())?->parentValue()));
     }
 
     public static function fromTree(Collection $collection): self

@@ -20,7 +20,14 @@ use Illuminate\Database\Eloquent\Model;
  */
 class Collection extends BaseCollection
 {
-    private bool $linked = false;
+    /**
+     * The items as they were when they were linked. Any other set of them has to be linked anew.
+     *
+     * @var array<array-key, mixed>|null
+     */
+    private ?array $linkedItems = null;
+
+    private bool $hasLinkedParents = false;
 
     private bool $handledToTree = false;
 
@@ -137,7 +144,9 @@ class Collection extends BaseCollection
      */
     public function linkNodes(bool $setParentRelations = true): static
     {
-        if ($this->linked || $this->isEmpty()) {
+        $isLinked = $this->linkedItems === $this->items && ($this->hasLinkedParents || !$setParentRelations);
+
+        if ($isLinked || $this->isEmpty()) {
             return $this;
         }
 
@@ -167,7 +176,8 @@ class Collection extends BaseCollection
             }
         }
 
-        $this->linked = true;
+        $this->linkedItems      = $this->items;
+        $this->hasLinkedParents = $setParentRelations;
 
         return $this;
     }
@@ -238,9 +248,6 @@ class Collection extends BaseCollection
         $missingParents = $query->get();
 
         $this->items = array_merge($this->items, $missingParents->all());
-
-        // The nodes just added have no relations yet, whatever was linked before them.
-        $this->linked = false;
     }
 
     /**

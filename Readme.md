@@ -136,3 +136,20 @@ The individual steps are `composer phpstan`, `composer phpcs` and `composer test
 
 `composer test-cover:docker` writes a coverage report to `storage/coverage`. It runs on PHP 8.5 only:
 the coverage driver does not support 8.6 yet.
+
+### Mutation testing
+
+Coverage tells which lines the tests run, not whether they would notice a mistake there.
+[Infection](https://infection.github.io) makes the mistakes: it turns `<` into `<=`, drops a call, swaps
+the branches of a condition, one at a time all over `src/`, and runs the tests against each. A change that
+no test notices is reported as escaped.
+
+```shell
+composer mutation:docker                                 # all of src/: the better part of an hour
+MUTATION_ARGS="src/Table.php" composer mutation:docker   # one file
+MUTATION_ARGS="--threads=4" composer mutation:docker     # with fewer processes at once
+```
+
+The reports go to `storage/mutation`; `infection.html` shows every change in its place. Like coverage, it runs
+on PHP 8.5 only. An escaped mutant is a question rather than an error: some of them do the same as the
+original. What is left out, and why, is written in `infection.json5`.

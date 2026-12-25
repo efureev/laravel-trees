@@ -73,4 +73,20 @@ class ScopedQueryTest extends AbstractFunctionalTreeTestCase
         static::assertSame([2, 3], [$node->leftValue(), $node->rightValue()]);
         static::assertSame('x', $node->path);
     }
+
+    #[Test]
+    #[Group('K08')]
+    public function theScopeAttributeReachesAnEagerLoad(): void
+    {
+        $root       = new ScopedCategory(['title' => 'root']);
+        $root->path = ['tenant-a'];
+        $root->makeRoot()->save();
+
+        foreach (['descendants', 'ancestors'] as $relation) {
+            $log = $root->getConnection()->pretend(static fn() => $root->load($relation));
+
+            static::assertCount(1, $log);
+            static::assertStringContainsString('"scoped_categories"."path" =', $log[0]['query']);
+        }
+    }
 }

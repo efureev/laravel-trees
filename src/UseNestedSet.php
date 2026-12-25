@@ -13,6 +13,7 @@ use Fureev\Trees\Exceptions\Exception;
 use Fureev\Trees\Exceptions\NotSupportedException;
 use Fureev\Trees\Exceptions\TreeNeedValueException;
 use Fureev\Trees\Exceptions\UniqueRootException;
+use Fureev\Trees\Exceptions\UnsavedNodeException;
 use Fureev\Trees\Generators\GeneratorTreeIdContract;
 use Fureev\Trees\Generators\TreeIdGenerator;
 use Fureev\Trees\Strategy\ChildrenHandler;
@@ -23,8 +24,11 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Database\Query\Expression;
+use Illuminate\Database\QueryException;
 use Illuminate\Events\Dispatcher;
 use Illuminate\Events\NullDispatcher;
+use Illuminate\Support\Str;
+use stdClass;
 use Stringable;
 use Throwable;
 
@@ -135,6 +139,13 @@ trait UseNestedSet
             }
         );
 
+        static::deleted(
+            static function ($model) {
+                /** @var static $model */
+                $model->handOverUnseen();
+            }
+        );
+
         if (Helper::isModelSoftDeletable(static::class)) {
             static::restoring(
                 static function (Model $model) {
@@ -154,13 +165,13 @@ trait UseNestedSet
 
     public function beforeInsert(): void
     {
-        $this->planInsert();
+        $this->planNodeInsert();
 
         $this->isPlaceDue     = true;
         $this->settledColumns = $this->placementColumns();
     }
 
-    private function planInsert(): void
+    private function planNodeInsert(): void
     {
         $this->roomToMake = null;
         $this->nodeRefresh();
@@ -179,7 +190,7 @@ trait UseNestedSet
             // may the only tree of a single-tree model; root() asks about exactly that tree.
             if (
                 (!$this->isMulti() || $this->treeValue() !== null) &&
-                ($exist = $this->root()->first()) !== null
+                ($exist = $this->root()->useWritePdo()->first()) !== null
             ) {
                 throw new UniqueRootException($exist);
             }
@@ -208,16 +219,64 @@ trait UseNestedSet
 
     public function beforeUpdate(): void
     {
-        // `increment()` announces an update and writes the counter alone, so nothing that rests
-        // on the parent column being written may happen here. It waits for the next save.
-        if (!$this->isNodeSaving) {
+        // Nothing that rests on the parent column being written may happen for a counter. It waits
+        // for the save.
+        if ($this->isCounterAnnounced()) {
             return;
         }
 
+        // A listener ahead of the package's has answered to `saving`, or has saved the node itself.
+        if (!$this->isNodeSaving) {
+            $this->beforeSave();
+        }
+
+        $this->planNodeUpdate();
+    }
+
+    /**
+     * Is it `increment()`, or one of its kind, that the event being handled comes from?
+     *
+     * They announce themselves with the events of a save, amid one or after one that was called off
+     * as well as on their own, and write the counter alone. The method at work is all that tells one
+     * from the other. A model may raise a counter in its own `performUpdate()`, and that is the save.
+     */
+    private function isCounterAnnounced(): bool
+    {
+        $isCounter = false;
+
+        foreach (debug_backtrace(DEBUG_BACKTRACE_PROVIDE_OBJECT | DEBUG_BACKTRACE_IGNORE_ARGS) as $frame) {
+            if (($frame['object'] ?? null) !== $this) {
+                continue;
+            }
+
+            if ($frame['function'] === 'fireModelEvent') {
+                // What goes on around the counter is not what has announced it.
+                if ($isCounter) {
+                    break;
+                }
+            } elseif ($frame['function'] === 'performUpdate') {
+                return false;
+            } elseif (str_starts_with($frame['function'], 'incrementOrDecrement')) {
+                $isCounter = true;
+            }
+        }
+
+        return $isCounter;
+    }
+
+    private function planNodeUpdate(): void
+    {
+        // An id picked for the tree by a plan before this one is not one that was asked for.
+        $this->treeChange = null;
+
         // Beside itself is where it is. A root is refused further down: nothing goes beside one.
-        if ($this->operation?->isBeside() && $this->node->is($this) && !$this->isRoot()) {
-            $this->operation = null;
-            $this->node      = null;
+        if ($this->operation?->isBeside() && $this->isTargetNodeItself()) {
+            [$row] = $this->storedNodeRows($this);
+
+            if ($row[(string)$this->parentAttribute()] !== null) {
+                $this->operation = null;
+                $this->node      = null;
+            }
         }
 
         $row = ($this->operation === null || $this->operation === Operation::RestoreSelfOnly)
@@ -225,9 +284,9 @@ trait UseNestedSet
             : null;
 
         if ($this->operation === Operation::MakeRoot) {
-            $this->prepareMoveAsRoot($row);
+            $this->prepareNodeMoveAsRoot($row);
         } elseif ($this->operation?->isRelative()) {
-            $this->prepareMove($row);
+            $this->prepareNodeMove($row);
         } elseif ($this->forceSave && parent::getDirty() === []) {
             // The parent column is what a forced save writes, and the one in hand may be old.
             $this->syncNodePosition();
@@ -235,12 +294,14 @@ trait UseNestedSet
 
         // Reading the row back may leave nothing to write, when the parent is in it already. The
         // subtree follows the update, so there has to be one.
-        $this->isMoveDue = (
-            ($this->operation === Operation::MakeRoot || $this->operation?->isRelative()) &&
-            parent::getDirty() === []
-        );
+        $this->isMoveDue = $this->isMovePlanned() && parent::getDirty() === [];
 
         $this->settledColumns = $this->placementColumns();
+    }
+
+    private function isMovePlanned(): bool
+    {
+        return $this->operation === Operation::MakeRoot || $this->operation?->isRelative() === true;
     }
 
     /**
@@ -248,7 +309,7 @@ trait UseNestedSet
      *
      * @param array<string, mixed>|null $row The row of this node, if both it and the target have just been read
      */
-    private function prepareMove(?array $row): void
+    private function prepareNodeMove(?array $row): void
     {
         $this->validateExisted();
 
@@ -259,7 +320,11 @@ trait UseNestedSet
         }
 
         $this->applyOperationToParentColumn();
+        $this->requirePossibleTarget();
+    }
 
+    private function requirePossibleTarget(): void
+    {
         $beside = $this->operation->isBeside();
 
         if ($beside && $this->node->isRoot()) {
@@ -271,7 +336,7 @@ trait UseNestedSet
             );
         }
 
-        if (!$beside && $this->node->is($this)) {
+        if (!$beside && $this->isTargetNodeItself()) {
             throw new Exception('Can not move a node when the target node is same.');
         }
 
@@ -280,16 +345,21 @@ trait UseNestedSet
         }
     }
 
+    private function requireManyTrees(): void
+    {
+        if (!$this->isMulti()) {
+            throw new Exception('Can not move a node as the root when Model is not set to "MultiTree"');
+        }
+    }
+
     /**
      * Settle where a node promoted to a root is going, before anything is written.
      *
      * @param array<string, mixed>|null $row The row of this node, if it has just been read
      */
-    private function prepareMoveAsRoot(?array $row): void
+    private function prepareNodeMoveAsRoot(?array $row): void
     {
-        if (!$this->isMulti()) {
-            throw new Exception('Can not move a node as the root when Model is not set to "MultiTree"');
-        }
+        $this->requireManyTrees();
 
         $treeName  = (string)$this->treeAttribute();
         $requested = $this->isColumnChanged($treeName) ? $this->treeValue() : null;
@@ -316,6 +386,8 @@ trait UseNestedSet
             );
         }
 
+        $this->applyOperationToParentColumn();
+
         if ($this->treeChange === null) {
             if ($isRoot) {
                 // A root already, and in no other tree asked for: there is nothing to move, and
@@ -325,7 +397,7 @@ trait UseNestedSet
                 return;
             }
 
-            $this->treeChange = $this->newTreeId();
+            $this->treeChange = $this->newNodeTreeId();
 
             return;
         }
@@ -333,11 +405,20 @@ trait UseNestedSet
         $exist = $this->newQuery()
             ->byTree($this->treeChange)
             ->whereNull((string)$this->parentAttribute())
+            ->useWritePdo()
             ->first();
 
         if ($exist !== null) {
             throw new UniqueRootException($exist);
         }
+    }
+
+    /**
+     * Is the tree this node is to start the next free one, rather than one that was asked for?
+     */
+    private function isTreePicked(): bool
+    {
+        return $this->treeChange !== null && (string)$this->treeChange !== (string)$this->treeValue();
     }
 
     /**
@@ -367,7 +448,7 @@ trait UseNestedSet
             return null;
         }
 
-        [$row]   = $this->storedRows($this);
+        [$row]   = $this->storedNodeRows($this);
         $changed = array_filter(
             $changed,
             fn(string $name) => !self::isSameValue($row[$name], $this->getAttributeFromArray($name))
@@ -406,7 +487,7 @@ trait UseNestedSet
     private function parentFromColumn(): Model
     {
         // The query rather than the loaded relation, which may hold the parent the node had.
-        $parent = $this->parentWithTrashed()->first();
+        $parent = $this->parentWithTrashed()->useWritePdo()->first();
 
         if ($parent === null) {
             throw new NotSupportedException(
@@ -488,21 +569,30 @@ trait UseNestedSet
     }
 
     /**
-     * What decides where a node goes: the parent and the tree it carries.
+     * What decides where a node goes: the parent and the tree it carries, by the names of the columns.
      *
-     * @return array<int, mixed>
+     * @return array<string, mixed>
      */
     private function placementColumns(): array
     {
-        return array_map(
-            fn(string $name) => $this->getAttributeFromArray($name),
-            array_filter(
-                [
-                    (string)$this->parentAttribute(),
-                    (string)$this->treeAttribute(),
-                ]
-            )
+        $names = array_filter(
+            [
+                (string)$this->parentAttribute(),
+                (string)$this->treeAttribute(),
+            ]
         );
+
+        return array_combine($names, array_map($this->getAttributeFromArray(...), $names));
+    }
+
+    /**
+     * Has the parent been changed since the place was worked out?
+     */
+    private function isParentUnsettled(): bool
+    {
+        $parent = (string)$this->parentAttribute();
+
+        return $this->getAttributeFromArray($parent) !== $this->settledColumns[$parent];
     }
 
     /**
@@ -515,7 +605,7 @@ trait UseNestedSet
      */
     protected function applyOperationToParentColumn(): void
     {
-        if ($this->operation?->isBeside() && $this->node->is($this)) {
+        if ($this->operation?->isBeside() && $this->isTargetNodeItself()) {
             return;
         }
 
@@ -524,7 +614,7 @@ trait UseNestedSet
         match ($this->operation) {
             Operation::MakeRoot     => $this->setAttribute($parent, null),
             Operation::PrependTo,
-            Operation::AppendTo     => $this->setAttribute($parent, $this->node->getKey()),
+            Operation::AppendTo     => $this->setAttribute($parent, self::storedNodeKey($this->node)),
             Operation::InsertBefore,
             Operation::InsertAfter  => $this->setAttribute($parent, $this->node->parentValue()),
             default                 => null,
@@ -581,34 +671,152 @@ trait UseNestedSet
 
     public function afterUpdate(): void
     {
-        // `increment()` announces an update as well, and an operation that waits is not for it.
-        if ($this->isNodeSaving) {
+        // An operation that waits is not for a counter.
+        if (!$this->isNodeSaving || $this->isCounterAnnounced()) {
+            return;
+        }
+
+        if (!$this->isUpdateDue) {
             $this->afterSave();
+
+            return;
+        }
+
+        // The package has not seen the row written. The model may have done it in a way of its own, or
+        // has raised a counter ahead of it, and there is more to come. Either way `saved` is the end.
+        if ($this->isMoveDueByRow()) {
+            $this->followTheRow($this->getDirty());
         }
     }
 
     /**
-     * Take the subtree to where the row of this node has just been written to.
+     * Does a row lie right under the parent it names, or on its own if it names none?
      */
-    private function followTheRow(): void
+    private function isRowInPlace(stdClass $row): bool
     {
-        $isHeard = $this->isHeardByOthers('updating');
+        $left   = (string)$this->leftAttribute();
+        $right  = (string)$this->rightAttribute();
+        $level  = (string)$this->levelAttribute();
+        $tree   = (string)$this->treeAttribute();
+        $parent = $row->{(string)$this->parentAttribute()};
 
-        if ($this->operation === Operation::MakeRoot) {
-            if ($isHeard) {
-                $this->syncNodeBounds();
-            }
-
-            $this->moveNodeAsRoot();
-        } elseif ($this->operation?->isRelative()) {
-            if ($isHeard) {
-                $this->refreshNodePositions();
-            }
-
-            $this->moveNode(...$this->placeByTarget());
+        if ($parent === null) {
+            return (int)$row->$level === 0;
         }
 
-        $this->forgetOperation();
+        $above = $this->newQueryWithoutScopes()->whereKey($parent)->toBase()->useWritePdo()->first();
+
+        return $above !== null &&
+            ($tree === '' || self::isSameValue($above->$tree, $row->$tree)) &&
+            $above->$left < $row->$left &&
+            $above->$right > $row->$right &&
+            ((int)$above->$level + 1) === (int)$row->$level;
+    }
+
+    /**
+     * Is there a move to make, going by the row that the model has written past the query builder?
+     *
+     * What the object says may be something else: a listener that gave it another parent was heard or
+     * not, depending on when the model has collected what to write.
+     */
+    private function isMoveDueByRow(): bool
+    {
+        $parent = (string)$this->parentAttribute();
+
+        // By the key it has been given, if that is among the changes.
+        $row = $this->newQueryWithoutScopes()->whereKey($this->getKey())->toBase()->useWritePdo()->first();
+
+        if ($row === null) {
+            return false;
+        }
+
+        $isNamed = static fn(array $columns) => self::isSameValue($row->$parent, $columns[$parent]);
+
+        // Whether it named that parent before as well says nothing: a node that changes places with
+        // its siblings keeps it. With no place settled, a listener ahead of the package's has kept it
+        // from hearing of the update at all.
+        if (!$this->isMovePlanned() || !$isNamed($this->settledColumns ?? $this->placementColumns())) {
+            // A save that has nothing to do with the parent moves no node, not even one out of place.
+            $isTouched = $this->forceSave || !$isNamed([$parent => $this->getRawOriginal($parent)]);
+
+            if (!$isTouched || $this->isRowInPlace($row)) {
+                return false;
+            }
+
+            // What a listener has done, or undone, is in the row.
+            $this->setAttribute($parent, $row->$parent);
+            $row->$parent === null ? $this->markAsRoot() : $this->markWithParent($this->parentFromColumn());
+        }
+
+        if ($this->operation === Operation::MakeRoot) {
+            $this->requireManyTrees();
+
+            $isAsked = $this->isColumnChanged((string)$this->treeAttribute());
+
+            $this->treeChange = $isAsked ? $this->treeValue() : $this->newNodeTreeId();
+        } else {
+            $this->requirePossibleTarget();
+        }
+
+        return true;
+    }
+
+    /**
+     * Take the subtree to where the row of this node has just been written to.
+     *
+     * @param array<array-key, mixed> $written What has been written to the row
+     */
+    private function followTheRow(array $written): void
+    {
+        $keyName  = $this->getKeyName();
+        $original = array_intersect_key($this->original, $written);
+        $isHeard  = $this->isHeardByOthers('updating');
+
+        // The row goes by its new key from here on, if it has been given one.
+        $this->original[$keyName] = $this->attributes[$keyName];
+
+        try {
+            if ($this->operation === Operation::MakeRoot) {
+                if ($isHeard) {
+                    $this->isTreePicked() ? $this->pickTreeAgain() : $this->syncNodeBounds();
+                }
+
+                $this->moveNodeAsRoot();
+            } elseif ($this->operation?->isRelative()) {
+                if ($isHeard) {
+                    $this->refreshNodePositions();
+                }
+
+                $this->moveNode(...$this->placeByTarget());
+            }
+
+            $this->forgetOperation();
+        } finally {
+            // The row is read back on the way. Eloquent has yet to tell its listeners what changed,
+            // and a transaction that is run again has yet to find out what is to be written.
+            $this->original = array_replace($this->original, $original);
+        }
+    }
+
+    /**
+     * A listener may have taken this node to another tree since, or started one of its own and been
+     * given the same id for it.
+     */
+    private function pickTreeAgain(): void
+    {
+        // The row says yet which tree it is leaving.
+        $this->syncNodePosition();
+
+        $isTaken = $this->newQueryWithoutScopes()
+            ->byTree($this->treeChange)
+            ->whereNull((string)$this->parentAttribute())
+            ->whereKeyNot(self::storedNodeKey($this))
+            ->useWritePdo()
+            ->exists();
+
+        if ($isTaken) {
+            $this->treeChange = $this->newNodeTreeId();
+        }
     }
 
     /**
@@ -628,7 +836,7 @@ trait UseNestedSet
         // What a save that was refused has left behind is not for the row to be marked with.
         $this->isUpdateDue = false;
 
-        $this->orKeepTheRow($this->checkDelete(...));
+        $this->orKeepTheRow($this->checkNodeDelete(...));
 
         $this->isHandoverDue = !$this->isBranchDelete;
     }
@@ -639,10 +847,10 @@ trait UseNestedSet
      * Eloquent lowers the flag of `forceDelete()` once the delete is over, which it never is after
      * an exception: the next plain `delete()` of the object took the row for good.
      */
-    private function orKeepTheRow(Closure $step): void
+    private function orKeepTheRow(Closure $step): mixed
     {
         try {
-            $step();
+            return $step();
         } catch (Throwable $e) {
             if ($this->isSoftDelete()) {
                 $this->forceDeleting = false;
@@ -652,7 +860,7 @@ trait UseNestedSet
         }
     }
 
-    private function checkDelete(): void
+    private function checkNodeDelete(): void
     {
         // Fresh data first: both checks below and the bound arithmetic in afterDelete() read it.
         // It used to be fetched afterwards, which left the checks working off a stale model.
@@ -694,7 +902,7 @@ trait UseNestedSet
     {
         if (
             $this->isBranchDelete ||
-            self::isQuiet() ||
+            self::areNodeEventsMuted() ||
             !$this->rowWillBeRemoved() ||
             !$this->isQueryOfThisRow($query)
         ) {
@@ -714,16 +922,65 @@ trait UseNestedSet
 
         $this->isHandoverDue = false;
 
-        $this->orKeepTheRow($this->handOverChildren(...));
+        $right = $this->orKeepTheRow($this->handOverChildren(...));
 
-        $result = $delete();
+        try {
+            $result = $this->orKeepTheRow($delete);
+        } catch (QueryException $e) {
+            $this->makeUpForRefusal(fn() => $this->takeChildrenBack($right));
+
+            throw $e;
+        }
 
         // The row did not meet a condition the model has added, and still takes up its room.
-        if ($result !== 0) {
+        if ($result === 0) {
+            $this->takeChildrenBack($right);
+        } else {
             $this->afterDelete();
         }
 
         return $result;
+    }
+
+    /**
+     * Take back what the tree had been prepared for, when the database has refused the write.
+     *
+     * Inside a transaction there may be nothing to do it with: PostgreSQL turns every statement down
+     * until the end of it, and the rollback takes everything back anyway. The refusal is what the
+     * caller has to hear of either way.
+     */
+    private function makeUpForRefusal(Closure $step): void
+    {
+        try {
+            $step();
+        } catch (QueryException) {
+        }
+    }
+
+    /**
+     * The row has gone by a statement the query builder has not seen, and its children are still
+     * where they were. The configured handler wants a node to hand them over from, so they go to the
+     * parent, whatever it would have done.
+     */
+    private function handOverUnseen(): void
+    {
+        $isDue = $this->isHandoverDue && $this->rowWillBeRemoved();
+
+        $this->isHandoverDue = false;
+
+        // Marked in a way of the model's own rather than removed, it keeps its place.
+        if (!$isDue || $this->newQueryWithoutScopes()->whereKey(self::storedNodeKey($this))->useWritePdo()->exists()) {
+            return;
+        }
+
+        if (($this->rightValue() - $this->leftValue()) > 1) {
+            $this->liftNodeChildren($this->parentValue());
+
+            $right = (string)$this->rightAttribute();
+            $this->adoptColumn($right, [$right => ($this->leftValue() + 1)]);
+        }
+
+        $this->afterDelete();
     }
 
     /**
@@ -733,42 +990,79 @@ trait UseNestedSet
      * that refuses by throwing announced it once the node was already gone and its children
      * stranded. Running it here also means the node is still there to be turned into a leaf,
      * which is what leaves the tree valid at every step.
+     *
+     * @return int|null The right bound the node had, if the children can be taken back
      */
-    private function handOverChildren(): void
+    private function handOverChildren(): ?int
     {
         if ($this->isHeardByOthers('deleting')) {
             $this->syncNodePosition();
         }
 
+        $right = $this->rightValue();
+
         // By the bounds rather than by isLeaf(), which counts the living children alone on a
         // soft-deleting model: a trashed child is lifted too, or it is left with no parent.
-        if (($this->rightValue() - $this->leftValue()) === 1) {
-            return;
+        if (($right - $this->leftValue()) === 1) {
+            return null;
         }
 
         // A trashed root is purged with its tree, one node after another, and has no parent to
         // hand anything to.
         if ($this->isRoot() && $this->isSoftDelete() && $this->getAttribute($this->getDeletedAtColumn()) !== null) {
-            return;
+            return null;
         }
 
         $handler = static::resolveChildrenHandler($this->getTreeConfig()->childrenHandlerOnDelete);
         $handler->handle($this);
 
-        // The default one leaves the bounds of this node right. Any other may have moved the
-        // children through models of their own.
-        if ($this->exists) {
-            if ($handler::class !== MoveChildrenToParent::class) {
-                $this->syncNodePosition();
-            }
+        if ($handler::class === MoveChildrenToParent::class) {
+            return $right;
+        }
 
+        // The default one leaves the bounds of this node right. Any other may have moved the
+        // children through models of their own, or taken the whole branch, this node included.
+        if ($this->exists) {
+            $this->syncNodePosition();
+        }
+
+        return null;
+    }
+
+    /**
+     * The opposite of `liftNodeChildren()`, for a node that has not been deleted after all.
+     *
+     * @param int|null $right The right bound the node had. Null when no children were lifted
+     */
+    private function takeChildrenBack(?int $right): void
+    {
+        if ($right === null) {
             return;
         }
 
-        // Or it took the whole branch and the room was closed with it. A span of nothing keeps
-        // afterDelete() from closing it twice.
-        $right = (string)$this->rightAttribute();
-        $this->adoptColumn($right, [$right => ($this->leftValue() - 1)]);
+        $left       = $this->leftValue();
+        $leftName   = (string)$this->leftAttribute();
+        $rightName  = (string)$this->rightAttribute();
+        $levelName  = (string)$this->levelAttribute();
+        $parentName = (string)$this->parentAttribute();
+
+        // Nobody else can be there: they took the place this node had given up.
+        $lifted = fn() => $this->newNestedSetQuery()->treeCondition()->whereBetween($leftName, [($left + 2), $right]);
+
+        $lifted()
+            ->where($parentName, $this->getRawOriginal($parentName))
+            ->update([$parentName => self::storedNodeKey($this)]);
+        $lifted()->update(
+            [
+                $leftName  => $this->shiftedColumn($leftName, -1),
+                $rightName => $this->shiftedColumn($rightName, -1),
+                $levelName => $this->shiftedColumn($levelName, 1),
+            ]
+        );
+
+        $this->newNestedSetQuery()->whereKey(self::storedNodeKey($this))->update([$rightName => $right]);
+        $this->adoptColumn($rightName, [$rightName => $right]);
+        $this->unsetRelation('children');
     }
 
     /**
@@ -841,6 +1135,13 @@ trait UseNestedSet
 
     public function deleteWithChildren(bool $forceDelete = true): mixed
     {
+        // The branch goes by its bounds, and those of a node that is gone belong to others by now.
+        // The row may be back, though, with a transaction that has been rolled back and is run again.
+        if (!$this->exists) {
+            $this->syncNodePosition();
+            $this->exists = true;
+        }
+
         $this->operation      = Operation::DeleteAll;
         $this->isBranchDelete = true;
 
@@ -949,13 +1250,13 @@ trait UseNestedSet
 
     public function makeRoot(): static
     {
-        return $this->planOperation(Operation::MakeRoot);
+        return $this->planNodeOperation(Operation::MakeRoot);
     }
 
     /**
      * Note down what the next save has to do.
      */
-    private function planOperation(Operation $operation, ?Model $node = null): static
+    private function planNodeOperation(Operation $operation, ?Model $node = null): static
     {
         $this->operation = $operation;
         $this->node      = $node;
@@ -975,14 +1276,14 @@ trait UseNestedSet
 
     public function up(): bool
     {
-        $prev = $this->nearestSibling(true);
+        $prev = $this->nearestNodeSibling(true);
 
         return $prev !== null && $this->insertBefore($prev)->forceSave();
     }
 
     public function down(): bool
     {
-        $next = $this->nearestSibling(false);
+        $next = $this->nearestNodeSibling(false);
 
         return $next !== null && $this->insertAfter($next)->forceSave();
     }
@@ -995,11 +1296,13 @@ trait UseNestedSet
      * And the closest one, not the one that borders this node: a trashed sibling in between keeps
      * its bounds, which used to make the node look like the last in its row.
      */
-    private function nearestSibling(bool $before): ?static
+    private function nearestNodeSibling(bool $before): ?static
     {
         $left   = (string)$this->leftAttribute();
         $parent = (string)$this->parentAttribute();
-        $stored = fn(string $column) => $this->newQueryWithoutScopes()->whereKey($this->getKey())->select($column);
+        $stored = fn(string $column) => $this->newQueryWithoutScopes()
+            ->whereKey(self::storedNodeKey($this))
+            ->select($column);
 
         $siblings = $this->newQuery()
             ->where($parent, $stored($parent))
@@ -1012,6 +1315,7 @@ trait UseNestedSet
 
         return $siblings
             ->defaultOrder($before ? SORT_DESC : SORT_ASC)
+            ->useWritePdo()
             ->first();
     }
 
@@ -1057,7 +1361,7 @@ trait UseNestedSet
     protected function validateAndSetTreeId(): void
     {
         if ($this->isMulti() && $this->treeValue() === null) {
-            $this->assignedTreeId = $this->newTreeId();
+            $this->assignedTreeId = $this->newNodeTreeId();
             $this->setTree($this->assignedTreeId);
         }
     }
@@ -1065,7 +1369,7 @@ trait UseNestedSet
     /**
      * @throws TreeNeedValueException When the model has no generator and the id has to be given
      */
-    private function newTreeId(): string|int
+    private function newNodeTreeId(): string|int
     {
         if ($this->treeIdGenerator() === null) {
             throw new TreeNeedValueException();
@@ -1103,7 +1407,21 @@ trait UseNestedSet
     protected function nodeRefresh(): void
     {
         if ($this->node?->exists) {
-            $this->node->refresh();
+            self::keepNodeEdits($this->node, $this->node->refresh(...));
+        }
+    }
+
+    /**
+     * Read a target back, and leave on it what the application has changed and not saved yet.
+     */
+    private static function keepNodeEdits(Model $node, Closure $read): void
+    {
+        $edits = array_diff_key($node->getDirty(), array_flip($node->getTreeConfig()->columnsNames()));
+
+        $read();
+
+        if ($edits !== []) {
+            $node->setRawAttributes(array_replace($node->getAttributes(), $edits));
         }
     }
 
@@ -1129,7 +1447,7 @@ trait UseNestedSet
     /**
      * Is the write in progress one nobody is told about, the package included?
      */
-    private static function isQuiet(): bool
+    private static function areNodeEventsMuted(): bool
     {
         $dispatcher = static::getEventDispatcher();
 
@@ -1145,8 +1463,17 @@ trait UseNestedSet
      */
     private function isQueryOfThisRow(Builder $query, bool $isAlone = false): bool
     {
-        $wheres = $query->getQuery()->wheres;
-        $own    = $this->setKeysForSaveQuery($this->newModelQuery())->getQuery()->wheres;
+        // `whereKey()` names the column together with its table.
+        $strip = function (array $where): array {
+            if (isset($where['column']) && is_string($where['column'])) {
+                $where['column'] = Str::after($where['column'], "{$this->getTable()}.");
+            }
+
+            return $where;
+        };
+
+        $wheres = array_map($strip, $query->getQuery()->wheres);
+        $own    = array_map($strip, $this->setKeysForSaveQuery($this->newModelQuery())->getQuery()->wheres);
 
         return $this->exists &&
             (!$isAlone || count($wheres) === count($own)) &&
@@ -1162,10 +1489,10 @@ trait UseNestedSet
      */
     protected function refreshNodePositions(): void
     {
-        $rows = $this->storedRows($this, $this->node);
+        $rows = $this->storedNodeRows($this, $this->node);
 
         if ($this->node !== $this) {
-            $this->node->setRawAttributes($rows[1], true);
+            self::keepNodeEdits($this->node, fn() => $this->node->setRawAttributes($rows[1], true));
         }
 
         $this->adoptPosition($rows[0]);
@@ -1178,7 +1505,7 @@ trait UseNestedSet
      */
     protected function syncNodePosition(): array
     {
-        [$row] = $this->storedRows($this);
+        [$row] = $this->storedNodeRows($this);
 
         $this->adoptPosition($row);
 
@@ -1191,7 +1518,7 @@ trait UseNestedSet
      */
     private function syncNodeBounds(): void
     {
-        [$row] = $this->storedRows($this);
+        [$row] = $this->storedNodeRows($this);
 
         foreach ([$this->leftAttribute(), $this->rightAttribute(), $this->levelAttribute()] as $column) {
             $this->adoptColumn((string)$column, $row);
@@ -1249,7 +1576,7 @@ trait UseNestedSet
      */
     private function syncDeletedAt(): bool
     {
-        $row = $this->newQueryWithoutScopes()->whereKey($this->getKey())->toBase()->useWritePdo()->first();
+        $row = $this->newQueryWithoutScopes()->whereKey(self::storedNodeKey($this))->toBase()->useWritePdo()->first();
 
         if ($row === null) {
             return false;
@@ -1287,10 +1614,10 @@ trait UseNestedSet
      *
      * @throws ModelNotFoundException When a row is gone
      */
-    private function storedRows(Model ...$nodes): array
+    private function storedNodeRows(Model ...$nodes): array
     {
         $keyName = $this->getKeyName();
-        $keys    = array_map(static fn(Model $node) => $node->getKey(), $nodes);
+        $keys    = array_map(self::storedNodeKey(...), $nodes);
 
         $rows = $this->newQueryWithoutScopes()
             ->whereKey($keys)
@@ -1308,6 +1635,35 @@ trait UseNestedSet
         );
     }
 
+    /**
+     * The key a node goes by in the table: not the one it has been given since, until that is written.
+     */
+    private static function storedNodeKey(Model $node): mixed
+    {
+        $name = $node->getKeyName();
+        $new  = ($node->getAttributes()[$name] ?? null);
+        $old  = ($node->getRawOriginal($name) ?? $new);
+
+        if ($old === $new || ($node->getChanges()[$name] ?? null) !== $new) {
+            return $old;
+        }
+
+        // Eloquent goes by the old one to the end of the save, listeners of `updated` and `saved`
+        // included. A counter names the new one among the changes as well, and does not write it.
+        return $node->newQueryWithoutScopes()->whereKey($old)->useWritePdo()->exists() ? $old : $new;
+    }
+
+    /**
+     * Is the target this very node, read once more perhaps, whatever key it is about to be given?
+     *
+     * A node with no row yet is no other: a copy made of a clone remembers the key of its source.
+     */
+    private function isTargetNodeItself(): bool
+    {
+        return $this->exists &&
+            ($this->node->is($this) || self::storedNodeKey($this->node) === self::storedNodeKey($this));
+    }
+
     protected function markAsRoot(): void
     {
         $this->operation = Operation::MakeRoot;
@@ -1323,7 +1679,10 @@ trait UseNestedSet
     protected function validateExisted(): void
     {
         if (!$this->node->exists) {
-            throw new Exception('Can not manipulate a node when the target node is a new record.');
+            throw new UnsavedNodeException(
+                $this->node,
+                'Can not manipulate a node when the target node is a new record.'
+            );
         }
     }
 
@@ -1334,7 +1693,7 @@ trait UseNestedSet
      */
     public function prependTo(Model $node): static
     {
-        return $this->planOperation(Operation::PrependTo, $node);
+        return $this->planNodeOperation(Operation::PrependTo, $node);
     }
 
     /**
@@ -1344,7 +1703,7 @@ trait UseNestedSet
      */
     public function appendTo(Model $node): static
     {
-        return $this->planOperation(Operation::AppendTo, $node);
+        return $this->planNodeOperation(Operation::AppendTo, $node);
     }
 
     /**
@@ -1352,7 +1711,7 @@ trait UseNestedSet
      */
     public function insertBefore(Model $node): static
     {
-        return $this->planOperation(Operation::InsertBefore, $node);
+        return $this->planNodeOperation(Operation::InsertBefore, $node);
     }
 
     /**
@@ -1360,7 +1719,7 @@ trait UseNestedSet
      */
     public function insertAfter(Model $node): static
     {
-        return $this->planOperation(Operation::InsertAfter, $node);
+        return $this->planNodeOperation(Operation::InsertAfter, $node);
     }
 
     /**
@@ -1404,15 +1763,24 @@ trait UseNestedSet
             return $insert($values);
         }
 
-        $this->confirmPlace();
+        $this->confirmNodePlace();
         $this->isPlaceDue = false;
 
         if ($this->roomToMake !== null) {
             $this->shift($this->roomToMake, null, 2);
         }
 
-        $result = $insert(array_replace($values, $this->positionColumns()));
+        try {
+            $result = $insert(array_replace($values, $this->positionColumns()));
+        } catch (QueryException $e) {
+            if ($this->roomToMake !== null) {
+                $this->makeUpForRefusal(fn() => $this->shift(($this->roomToMake + 2), null, -2));
+            }
 
+            throw $e;
+        }
+
+        $this->forgetSourceKey();
         $this->forgetOperation();
 
         return $result;
@@ -1430,23 +1798,28 @@ trait UseNestedSet
         // The values tell the save from a query of the application's for the same row.
         if (
             !$this->isUpdateDue ||
-            self::isQuiet() ||
-            $values !== $this->getDirty() ||
+            self::areNodeEventsMuted() ||
+            !$this->carriesTheChanges($values) ||
             !$this->isQueryOfThisRow($query)
         ) {
             return $update($values);
         }
 
-        // Null when the place has not been worked out at all, for the reason given in confirmPlace().
-        if ($this->placementColumns() !== $this->settledColumns) {
+        // The row is about to name the tree that was asked for. A listener may have started that very
+        // one, or taken this node out of the tree it was in, and afterwards nothing would tell.
+        $isTreeDue = $this->operation === Operation::MakeRoot &&
+            !$this->isTreePicked() &&
+            $this->isHeardByOthers('updating');
+
+        // Null when the place has not been worked out at all, for the reason given in confirmNodePlace().
+        if ($isTreeDue || $this->placementColumns() !== $this->settledColumns) {
             // A listener that ran after the package's has the last word on the parent.
-            if ($this->settledColumns !== null && $this->placementColumns()[0] !== $this->settledColumns[0]) {
+            if ($this->settledColumns !== null && $this->isParentUnsettled()) {
                 $this->operation = null;
                 $this->node      = null;
             }
 
-            $this->treeChange = null;
-            $this->beforeUpdate();
+            $this->planNodeUpdate();
 
             $values = array_replace(
                 $values,
@@ -1454,33 +1827,60 @@ trait UseNestedSet
             );
         }
 
+        $parent = (string)$this->parentAttribute();
+
+        // A listener may have moved the row. The one that is going elsewhere names its parent, even if
+        // that is no change here, and the one that stays does not name the parent it had.
+        if ($this->isHeardByOthers('updating') && ($this->isMovePlanned() || isset($values[$parent]))) {
+            if (!$this->isMovePlanned()) {
+                $this->syncNodePosition();
+            }
+
+            $values[$parent] = $this->getAttributeFromArray($parent);
+        }
+
         $this->isUpdateDue = false;
 
-        $original = array_intersect_key($this->original, $values);
-        $result   = $update($values);
+        $result = $update($values);
 
         // The row did not meet a condition the model has added, and is where it was.
         if ($result === 0 && !$this->isQueryOfThisRow($query, true)) {
             return $result;
         }
 
-        $this->followTheRow();
-
-        // The row is read back on the way, and Eloquent has yet to tell its listeners what changed.
-        $this->original = array_replace($this->original, $original);
+        $this->followTheRow($values);
 
         return $result;
     }
 
     /**
+     * Is everything that is to be written among these values?
+     *
+     * More than that is, when the model adds to them: the number of the version it has now.
+     *
+     * @param array<array-key, mixed> $values
+     */
+    private function carriesTheChanges(array $values): bool
+    {
+        $dirty = $this->getDirty();
+
+        // A cast that encrypts, or makes an expression, has another value every time it is asked, and
+        // there is nothing to compare.
+        $again  = $this->getDirty();
+        $isSame = static fn(mixed $value, string $name) => $values[$name] === $value || $again[$name] !== $value;
+
+        return $dirty !== [] && array_diff_key($dirty, $values) === [] && array_all($dirty, $isSame);
+    }
+
+    /**
      * Work the place of a new node out again, if a listener may have changed what it rests on.
      */
-    private function confirmPlace(): void
+    private function confirmNodePlace(): void
     {
         // Not worked out at all: a listener ahead of the package's answered with something other
         // than null, which keeps the event from the ones after it.
         if ($this->settledColumns === null) {
-            $this->planInsert();
+            $this->planNodeInsert();
 
             return;
         }
@@ -1489,17 +1889,21 @@ trait UseNestedSet
             return;
         }
 
-        if ($this->placementColumns()[0] !== $this->settledColumns[0] || $this->isOperationDerived) {
+        if ($this->isParentUnsettled() || $this->isOperationDerived) {
             // The parent column has the last word, whoever wrote it.
             $this->operation = null;
             $this->node      = null;
-        } elseif ($this->operation === Operation::MakeRoot && $this->hasAssignedTree() && !$this->root()->exists()) {
+        } elseif (
+            $this->operation === Operation::MakeRoot &&
+            $this->hasAssignedTree() &&
+            !$this->newQueryWithoutScopes()->root()->useWritePdo()->exists()
+        ) {
             // Listeners may have passed the id on, so it stays unless it has been taken.
             return;
         }
 
         $this->forgetAssignedTree();
-        $this->planInsert();
+        $this->planNodeInsert();
     }
 
     /**
@@ -1511,11 +1915,12 @@ trait UseNestedSet
     private function placeInsertedRow(): void
     {
         $this->isPlaceDue = false;
+        $this->forgetSourceKey();
 
         $written = $this->positionColumns();
 
-        if ($this->operation !== Operation::MakeRoot || $this->placementColumns()[0] !== $this->settledColumns[0]) {
-            $this->confirmPlace();
+        if ($this->operation !== Operation::MakeRoot || $this->isParentUnsettled() || $this->isTreeShared()) {
+            $this->confirmNodePlace();
         }
 
         if ($this->roomToMake !== null) {
@@ -1524,10 +1929,28 @@ trait UseNestedSet
 
         if ($this->positionColumns() !== $written) {
             $this->newQueryWithoutScopes()
-                ->whereKey($this->getKey())
+                ->whereKey(self::storedNodeKey($this))
                 ->toBase()
                 ->update($this->positionColumns());
         }
+    }
+
+    /**
+     * Has the id picked for the tree of this new root gone to a tree that a listener started?
+     */
+    private function isTreeShared(): bool
+    {
+        return $this->hasAssignedTree() &&
+            $this->isHeardByOthers('creating') &&
+            $this->newQueryWithoutScopes()->root()->whereKeyNot($this->getKey())->useWritePdo()->exists();
+    }
+
+    /**
+     * A copy made of a clone remembers the key of the row it was read from, and has a row of its own now.
+     */
+    private function forgetSourceKey(): void
+    {
+        unset($this->original[$this->getKeyName()]);
     }
 
     /**
@@ -1853,7 +2276,7 @@ trait UseNestedSet
         $this->newNestedSetQuery()
             ->where(
                 fn(QueryBuilderV2 $query) => $query
-                    ->whereKey($this->getKey())
+                    ->whereKey(self::storedNodeKey($this))
                     ->orWhere(
                         static fn(QueryBuilderV2 $inner) => $inner
                             ->where($treeName, $from)
@@ -1904,6 +2327,27 @@ trait UseNestedSet
             return;
         }
 
+        $this->liftNodeChildren($parentKey);
+
+        $rightName = (string)$this->rightAttribute();
+
+        $this->newNestedSetQuery()
+            ->whereKey(self::storedNodeKey($this))
+            ->update([$rightName => ($left + 1)]);
+
+        $this->setAttribute($rightName, ($left + 1));
+        $this->syncOriginalAttribute($rightName);
+
+        if ($this->relationLoaded('children')) {
+            $this->setRelation('children', $this->newCollection());
+        }
+    }
+
+    /**
+     * Move everything inside this node to the place directly after it, one level up.
+     */
+    private function liftNodeChildren(int|string|null $parentKey): void
+    {
         $leftName  = (string)$this->leftAttribute();
         $rightName = (string)$this->rightAttribute();
 
@@ -1926,19 +2370,8 @@ trait UseNestedSet
         // tree that happened to sit there — deleting a node two levels down handed its cousins
         // to its own parent, and the bounds said otherwise.
         $this->newNestedSetQuery()
-            ->where((string)$this->parentAttribute(), $this->getKey())
+            ->where((string)$this->parentAttribute(), self::storedNodeKey($this))
             ->update([(string)$this->parentAttribute() => $parentKey]);
-
-        $this->newNestedSetQuery()
-            ->whereKey($this->getKey())
-            ->update([$rightName => ($left + 1)]);
-
-        $this->setAttribute($rightName, ($left + 1));
-        $this->syncOriginalAttribute($rightName);
-
-        if ($this->relationLoaded('children')) {
-            $this->setRelation('children', $this->newCollection());
-        }
     }
 
     public function trace(): array

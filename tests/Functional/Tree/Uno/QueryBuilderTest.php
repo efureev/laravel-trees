@@ -8,6 +8,7 @@ use Fureev\Trees\Exceptions\NotSupportedException;
 use Fureev\Trees\Tests\Functional\AbstractFunctionalTreeTestCase;
 use Fureev\Trees\Tests\models\v5\Category;
 use PHPUnit\Framework\Attributes\Test;
+use PHPUnit\Framework\Attributes\TestWith;
 
 class QueryBuilderTest extends AbstractFunctionalTreeTestCase
 {
@@ -189,5 +190,18 @@ class QueryBuilderTest extends AbstractFunctionalTreeTestCase
 
         static::assertSame('"' . (new Category())->getTable() . '"', $query->wrappedTable());
         static::assertSame('"id"', $query->wrappedKey());
+    }
+
+    /**
+     * Paging by key is taught to leave the tree order out of it, and is Laravel's own otherwise.
+     */
+    #[Test]
+    #[TestWith(['forPageAfterId'])]
+    #[TestWith(['forPageBeforeId'])]
+    public function pagingByKeyDefaultsToWhatLaravelDoes(string $method): void
+    {
+        $query = Category::query()->toBase()->newQuery()->from('categories');
+
+        static::assertSame($query->$method()->toRawSql(), Category::query()->$method()->toRawSql());
     }
 }

@@ -75,6 +75,14 @@ class ErrorPathsTest extends AbstractFunctionalTreeTestCase
     }
 
     #[Test]
+    public function aMissingNodeThatIsNotRequiredHasNoData(): void
+    {
+        $this->makeRoot();
+
+        static::assertSame([], static::model()->newNestedSetQuery()->getNodeData(999999));
+    }
+
+    #[Test]
     public function tableRefusesAModelThatIsNotANode(): void
     {
         $this->expectException(InvalidArgumentException::class);

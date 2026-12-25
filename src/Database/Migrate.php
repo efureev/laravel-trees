@@ -91,7 +91,8 @@ final readonly class Migrate
      */
     private function indexName(string $indexName): string
     {
-        return $this->table->getTable() . "_{$indexName}_idx";
+        // A table in a schema of its own is `schema.table`, and an index can not be named that way.
+        return str_replace('.', '_', $this->table->getTable()) . "_{$indexName}_idx";
     }
 
 

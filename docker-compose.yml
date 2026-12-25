@@ -48,6 +48,19 @@ services:
     volumes:
       - ./storage:/app/storage
 
+  # Changes the sources in small ways, one at a time, and runs the tests against each: what survives
+  # is something no test looks at. It takes the coverage driver, so PHP 8.5 only, and a while.
+  # MUTATION_ARGS goes to Infection as it is, e.g. `src/Table.php --threads=4`.
+  # The reports are written to ./storage/mutation.
+  mutation:
+    <<: *app
+    build:
+      <<: *build
+      target: coverage
+    command: ["sh", "-c", "composer mutation -- ${MUTATION_ARGS:-}"]
+    volumes:
+      - ./storage:/app/storage
+
   db:
     image: postgres:18-alpine
     # The data does not outlive the run, so there is no point in waiting for the disk.

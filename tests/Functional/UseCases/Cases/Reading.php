@@ -4,8 +4,10 @@ declare(strict_types=1);
 
 namespace Fureev\Trees\Tests\Functional\UseCases\Cases;
 
+use Fureev\Trees\QueryBuilderV2;
 use Fureev\Trees\Tests\Functional\UseCases\Forest;
 use Fureev\Trees\Tests\models\v5\AbstractModel;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\ModelNotFoundException;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
@@ -348,5 +350,135 @@ trait Reading
         static::assertSame($node->isMulti(), $node->treeAttribute() !== null);
         static::assertSame($node->isMulti(), $node->treeValue() !== null);
         static::assertSame($node->getTreeConfig()->columnsNames(), $node->getTreeBuilder()->columnsNames());
+    }
+
+    #[Test]
+    #[Group('Q22')]
+    #[Group('F66')]
+    #[Group('fixes')]
+    public function nodesAreFilteredByWhatTheirRelativesHave(): void
+    {
+        $this->plant(self::LIBRARY);
+        $mine = Forest::parse(self::LIBRARY)->titles();
+        $with = fn(string $relation) => $this->titles(
+            static::model()->newQuery()->whereIn('title', $mine)->has($relation)->defaultOrder()->get()
+        );
+
+        static::assertSame(['root', 'b'], $with('descendants.descendants'));
+        static::assertSame(['root', 'b'], $with('children.descendants'));
+        static::assertSame(['root', 'b'], $with('children.children'));
+        static::assertSame(['a1', 'a2', 'b1', 'b11'], $with('parent.ancestors'));
+        static::assertSame(['b11'], $with('ancestors.ancestors.ancestors'));
+    }
+
+    #[Test]
+    #[Group('Q23')]
+    #[Group('F67')]
+    #[Group('fixes')]
+    public function theWayUpFromAKeyTakesMoreConditions(): void
+    {
+        $this->plant(self::LIBRARY);
+        $above = fn() => static::model()->newQuery()->parentsByModelId($this->node('b11')->getKey());
+
+        static::assertSame(['b'], $this->titles($above()->where('title', 'b')->get()));
+        static::assertSame(['b1'], $this->titles($above()->byLevel(2)->get()));
+        static::assertSame(['b', 'b1'], $this->titles($above()->notRoot()->get()));
+        static::assertSame(['b1', 'b', 'root'], $this->titles($above()->defaultOrder(SORT_DESC)->get()));
+        static::assertSame(3, $above()->count());
+    }
+
+    /**
+     * What goes by the key has to be in the order of the keys, or a page starts where another ends.
+     */
+    #[Test]
+    #[Group('Q24')]
+    #[Group('F68')]
+    #[Group('fixes')]
+    public function aBranchIsReadPageByPage(): void
+    {
+        $this->plant(self::LIBRARY);
+        $this->node('c')->appendTo($this->node('a'))->save();
+        $this->node('b1')->prependTo($this->node('root'))->save();
+
+        $root  = $this->node('root');
+        $below = array_values(array_diff(Forest::parse(self::LIBRARY)->titles(), ['root']));
+        $key   = $root->getKeyName();
+
+        foreach ([1, 2, 3, 100] as $size) {
+            static::assertEqualsCanonicalizing(
+                $below,
+                $root->descendants()->lazyById($size, $key)->pluck('title')->all(),
+                "by $size"
+            );
+            static::assertEqualsCanonicalizing(
+                $below,
+                $root->descendants()->lazyByIdDesc($size, $key)->pluck('title')->all(),
+                "by $size, backwards"
+            );
+        }
+
+        $seen = [];
+        $root->children()->chunkById(
+            2,
+            static function ($nodes) use (&$seen) {
+                array_push($seen, ...$nodes->pluck('title')->all());
+            },
+            $key
+        );
+        static::assertEqualsCanonicalizing(['a', 'b', 'b1'], $seen);
+
+        // The two that do it, on their own: another order of the caller's stays.
+        $query  = static fn() => static::model()->newQuery()->defaultOrder()->orderBy('title');
+        $orders = static fn(QueryBuilderV2 $query) => array_column($query->getQuery()->orders, 'direction', 'column');
+
+        static::assertSame(
+            [
+                'title' => 'asc',
+                $key    => 'asc',
+            ],
+            $orders($query()->forPageAfterId(2, null, $key))
+        );
+        static::assertSame(
+            [
+                'title' => 'asc',
+                $key    => 'desc',
+            ],
+            $orders($query()->forPageBeforeId(2, null, $key))
+        );
+
+        $left = (string)$root->leftAttribute();
+        static::assertSame(
+            [$key => 'asc'],
+            $orders(static::model()->newQuery()->orderBy($left)->forPageAfterId(2, null, $key))
+        );
+    }
+
+    /**
+     * `Model::automaticallyEagerLoadRelationships()`, which Laravel hands to a collection of its own.
+     */
+    #[Test]
+    #[Group('Q25')]
+    #[Group('F70')]
+    #[Group('fixes')]
+    public function relationsLoadThemselvesForAllAtOnce(): void
+    {
+        $this->plant(self::LIBRARY);
+        $connection = static::model()->getConnection();
+        $count      = static function () use ($connection): int {
+            $connection->flushQueryLog();
+            static::model()->newQuery()->get()->each(static fn(AbstractModel $node) => $node->children->count());
+
+            return count($connection->getQueryLog());
+        };
+
+        static::assertGreaterThan(2, $count());
+
+        Model::automaticallyEagerLoadRelationships();
+
+        try {
+            static::assertSame(2, $count());
+        } finally {
+            Model::automaticallyEagerLoadRelationships(false);
+        }
     }
 }

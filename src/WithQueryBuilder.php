@@ -22,7 +22,13 @@ trait WithQueryBuilder
     #[\Override]
     public function newCollection(array $models = []): Collection
     {
-        return new Collection($models);
+        $collection = new Collection($models);
+
+        if (Model::isAutomaticallyEagerLoadingRelationships()) {
+            $collection->withRelationshipAutoloading();
+        }
+
+        return $collection;
     }
 
     /**

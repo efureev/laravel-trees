@@ -140,6 +140,17 @@ abstract class BaseRelation extends Relation
     ): void;
 
     /**
+     * The table to select from. The parent of a nested existence query, `has('children.descendants')`,
+     * goes by the alias it has there, and an alias can not be selected from again.
+     */
+    private function storedTable(): string
+    {
+        $table = $this->parent->getTable();
+
+        return str_starts_with($table, 'laravel_reserved_') ? new ($this->parent::class)()->getTable() : $table;
+    }
+
+    /**
      * Build the subquery behind has() / whereHas() / doesntHave() / withCount().
      *
      * @param EloquentBuilder<TModel> $query
@@ -169,7 +180,7 @@ abstract class BaseRelation extends Relation
 
         // setModel() resets the FROM to the model table, so the alias is applied after it.
         $query->setModel($related);
-        $query->from("$parentTable as $hash");
+        $query->from("{$this->storedTable()} as $hash");
 
         $this->addExistenceConstraint($query, $hash, $parentTable);
 
