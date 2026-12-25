@@ -89,10 +89,10 @@ class QuickStartTest extends AbstractTestCase
         );
 
         // Step: moving a subtree.
-        $shoes->refresh()->appendTo($bags->refresh())->save();
+        $shoes->appendTo($bags->refresh())->save();
 
-        static::assertTrue($shoes->refresh()->isChildOf($bags->refresh()));
-        static::assertTrue($boots->refresh()->isChildOf($bags));
+        static::assertTrue($boots->refresh()->isChildOf($bags->refresh()));
+        static::assertTrue($shoes->refresh()->isChildOf($bags));
 
         // Step: deleting lifts the children one level.
         $shoes->refresh()->delete();

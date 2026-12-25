@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Fureev\Trees\Tests\Functional\UseCases\Cases;
 
-use Fureev\Trees\Exceptions\Exception;
 use Fureev\Trees\Exceptions\NotSupportedException;
 use Fureev\Trees\Exceptions\UniqueRootException;
+use Fureev\Trees\Exceptions\UnsavedNodeException;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -140,6 +140,8 @@ trait Creating
 
     #[Test]
     #[Group('C11')]
+    #[Group('F75')]
+    #[Group('fixes')]
     #[Group('refused')]
     public function aTargetThatIsNotSavedIsRefused(): void
     {
@@ -147,7 +149,7 @@ trait Creating
 
         foreach (self::PLACES as $place) {
             $this->assertRefused(
-                Exception::class,
+                UnsavedNodeException::class,
                 fn() => $this->make('new')->$place($this->make('unsaved'))->save(),
                 $place
             );
