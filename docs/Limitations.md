@@ -12,6 +12,7 @@
 | [Write cost](#writes-touch-half-the-tree) | Insert, move and delete shift the bounds of everything after them |
 | [Deleting](#never-delete-through-a-query) | A query-level `delete()` breaks the tree, permanently |
 | [Quiet writes](#quiet-writes-go-past-the-tree) | `saveQuietly()`, `deleteQuietly()` and `withoutEvents()` switch the package off |
+| [Rows written by the model](#a-row-the-model-writes-itself-is-seen-too-late) | With a `performUpdate()` of your own, a few things a listener may do go unnoticed |
 | [Global scopes](#a-global-scope-hides-nodes-from-writes) | A write does not shift the nodes a scope hides |
 | [Timestamps](#a-write-stamps-every-node-it-shifts) | `updated_at` changes on every node that is renumbered |
 | [Single trees](#a-single-tree-holds-exactly-one-root) | One root only; a node cannot be promoted to a root |
@@ -38,6 +39,10 @@ DB::transaction(static function () use ($node, $target) {
 > [!WARNING]
 > Without a transaction, a failure halfway through a move leaves the tree broken, and nothing
 > detects it until someone reads a subtree and gets the wrong nodes back.
+
+A refusal is not such a failure. When a constraint turns down the row of a new node, or the delete of
+one, the package takes back what it had prepared in the tree and passes the exception on. A
+`ChildrenHandler` of your own is out of its reach: what that one did to the children stays done.
 
 The readme recommends a transactional database for exactly this reason, but a transactional
 database does nothing unless you open a transaction.
@@ -111,9 +116,24 @@ The bookkeeping hangs on the events of the model, and Laravel has several ways o
 | `deleteQuietly()`, `forceDeleteQuietly()` | the row goes, a hole stays, the children have no parent |
 | `saveQuietly()` with a changed `parent_id` | the column is written, the node stays where it was |
 | `saveQuietly()` after `appendTo()` and the like | nothing moves; a new node is refused by the database |
+| `increment($column, $amount, ['parent_id' => $id])`, `decrement()` and the like | the column is written, the node stays where it was |
 | `withoutEvents()`, a seeder with `WithoutModelEvents` | the same for everything inside |
 
 `Category::fixTree()` puts the bounds right afterwards, going by `parent_id`.
+
+## A row the model writes itself is seen too late
+
+A model may write its row past `parent::performUpdate()`: with a statement of its own, or with
+`increment('version', 1, $this->getDirty())`. The package sees such a row once it is written, and moves
+the branch after it. By then the row does not tell any more where the node was, so with a listener that
+steps in between these do not work:
+
+- `setTree($id)->makeRoot()` when an `updating` listener gives the node a parent or moves it through
+  another object, or when a `saving` listener ahead of the package's returns a value;
+- a parent the node can not have, given by an `updating` listener: the exception comes, and the row is
+  written already. A transaction takes it back.
+
+With `parent::performUpdate()` all of them work, a counter raised ahead of it included.
 
 ## A global scope hides nodes from writes
 

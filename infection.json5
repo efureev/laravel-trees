@@ -1,0 +1,33 @@
+{
+    "$schema": "vendor/infection/infection/resources/schema.json",
+    "source": {
+        "directories": ["src"]
+    },
+    // The tests on large trees take longer than all the others together and find the same.
+    "testFrameworkExtraArgs": "--exclude-group=large-trees",
+    // A mutant nobody notices takes the whole suite, next to others that do the same.
+    "timeout": 240,
+    "threads": "auto",
+    "logs": {
+        "text": "storage/mutation/infection.log",
+        "html": "storage/mutation/infection.html",
+        "json": "storage/mutation/infection.json",
+        "summary": "storage/mutation/summary.log"
+    },
+    "mutators": {
+        "@default": true,
+
+        // Whom a method is visible to is a promise to the applications that extend the package. It
+        // makes no difference to the package, so its tests can not tell.
+        "PublicVisibility": false,
+        "ProtectedVisibility": false,
+
+        // The name of a column is an object that turns into a string by itself wherever one is
+        // expected. The cast says so to the reader, and to the calls that take nothing but strings.
+        "CastString": {
+            "ignoreSourceCodeByRegex": [
+                ".*\\(string\\)\\$\\w+->(left\\b|right\\b|level\\b|parent\\b|tree\\b|\\w+->\\w+Attribute\\(\\)|\\w+Attribute\\(\\)|attribute).*"
+            ]
+        }
+    }
+}

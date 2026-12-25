@@ -6,6 +6,7 @@ namespace Fureev\Trees\Tests\Functional\Tree\Uno;
 
 use Fureev\Trees\Tests\Functional\AbstractFunctionalTreeTestCase;
 use Fureev\Trees\Tests\models\v5\Category;
+use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Attributes\Test;
 
 class ParentsTest extends AbstractFunctionalTreeTestCase
@@ -101,5 +102,28 @@ class ParentsTest extends AbstractFunctionalTreeTestCase
         $parent = $node2211->parentByLevel(1);
 
         static::assertTrue($node22->isEqualTo($parent));
+    }
+
+    /**
+     * The table on the other side of a join has a key as well, by the same name.
+     */
+    #[Test]
+    public function theWayUpFromAKeyNextToAJoin(): void
+    {
+        $root = static::model(['title' => 'root']);
+        $root->makeRoot()->save();
+        $a = static::model(['title' => 'a']);
+        $a->appendTo($root)->save();
+        $a1 = static::model(['title' => 'a1']);
+        $a1->appendTo($a)->save();
+
+        $goods = DB::table('categories')->where('title', 'a')->selectRaw('id + 77 as id, id as category_id');
+        $query = Category::query()->joinSub($goods, 'goods', 'goods.category_id', '=', 'categories.id');
+
+        static::assertSame([$a->getKey()], (clone $query)->parentsByModelId($a1->getKey())->get()->modelKeys());
+        static::assertSame(
+            [($a->getKey() + 77)],
+            $query->select('goods.id')->parentsByModelId($a1->getKey())->toBase()->pluck('id')->all()
+        );
     }
 }

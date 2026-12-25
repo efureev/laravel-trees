@@ -187,6 +187,8 @@ for the check to notice.
 `MissingParentCheck` was already written and merely commented out of the list; `RangeCheck` and
 `RootCheck` are new. Trees that passed before may now report errors — that is the point, since
 a vacated span, a second root and an orphan all used to read as healthy.
+The repair mends all of it but the second root, which
+[needs a tree of its own](./docs/HealthAndFix.md#fixing).
 
 Pass the model rather than its class name where the connection or the query scope matters:
 `new HealthyChecker($node)`.

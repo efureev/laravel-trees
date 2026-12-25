@@ -45,8 +45,8 @@ Table::fromQuery(Category::query()->defaultOrder())
 
 ## Choosing the columns
 
-By default the table prints the tree columns. `setExtraColumns()` replaces that with the columns
-you name, mapping column to heading:
+By default the table prints the level and the key. `setExtraColumns()` adds the columns you name,
+mapping column to heading:
 
 ```php
 Table::fromModel($root)

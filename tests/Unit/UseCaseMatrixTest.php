@@ -195,6 +195,28 @@ class UseCaseMatrixTest extends AbstractUnitTestCase
     }
 
     /**
+     * The matrix tells how to see the tests of the fixes fail on the release before, by their group.
+     * One without it would be left out, and nobody would know.
+     */
+    #[Test]
+    public function theTestsOfTheFixesRunTogether(): void
+    {
+        $astray = [];
+
+        foreach ($this->testClasses() as $class) {
+            foreach ($class->getMethods() as $method) {
+                $groups = $this->groupsOf($method);
+
+                if (in_array('fixes', $groups, true) !== (preg_grep('/^F\d\d$/', $groups) !== [])) {
+                    $astray[] = "{$class->getShortName()}::{$method->getName()}";
+                }
+            }
+        }
+
+        static::assertSame([], $astray);
+    }
+
+    /**
      * A method nobody has a case for is a hole in the matrix. The ones the reference lists as
      * internal are not for applications to call.
      */

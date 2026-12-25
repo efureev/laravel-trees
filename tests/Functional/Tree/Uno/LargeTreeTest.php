@@ -23,7 +23,11 @@ use Symfony\Component\Console\Output\NullOutput;
  *
  * Nothing here asserts a duration. What is asserted is the statement count, which is the part
  * of cost that must not grow with the tree, and which does not vary between runs.
+ *
+ * Mutation testing leaves the group out: these take longer than all the others together, and what
+ * they add to them is the size.
  */
+#[Group('large-trees')]
 class LargeTreeTest extends AbstractFunctionalTreeTestCase
 {
     use SeedsLargeTrees;

@@ -49,8 +49,9 @@ trait Fixing
             ->newNestedSetQuery()
             ->toBase()
             ->whereNotNull($treeName)
+            ->select($treeName)
             ->distinct()
-            ->orderBy($treeName)
+            ->reorder($treeName)
             ->pluck($treeName);
 
         $list = [];
@@ -218,7 +219,7 @@ trait Fixing
     private function parentsOfHidden(array $dictionary, int|string|null $parentId = null): array
     {
         $keyName = $this->model->getKeyName();
-        $visible = $this->model->newNestedSetQuery()->toBase()->select($keyName);
+        $visible = $this->model->newNestedSetQuery()->toBase()->reorder()->select($keyName);
 
         if ($visible->wheres === []) {
             return [];
@@ -237,7 +238,7 @@ trait Fixing
                 ->whereIn($parentName, $chunk)
                 ->whereNotIn($keyName, $visible);
 
-            array_push($parents, ...$query->distinct()->pluck($parentName));
+            array_push($parents, ...$query->select($parentName)->distinct()->reorder()->pluck($parentName));
         }
 
         return $parents;

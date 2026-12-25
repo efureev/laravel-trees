@@ -27,6 +27,9 @@
 - [docs/UseCaseMatrix.md](./docs/UseCaseMatrix.md): every use case against every kind of model, and
   every defect fixed in this release, each with the test that proves it. The cases run on twelve
   model shapes, and a test compares the page with them
+- Mutation testing of `src/` with Infection: `composer mutation:docker`. It changes the sources in small
+  ways, one at a time, and tells which changes no test has noticed. [Readme.md](./Readme.md#mutation-testing)
+  has the details
 - `docs/Limitations.md` tells what `saveQuietly()`, `deleteQuietly()` and `withoutEvents()` do to a
   tree
 
@@ -52,7 +55,9 @@
 - The Docker image takes its dependencies from `composer.json` alone and no longer mounts the
   sources, which brought the `vendor/` of the host along. PostgreSQL is published on a free port
   of `127.0.0.1` instead of 5432; `DB_HOST_PORT` picks one
-- Development dependencies: `orchestra/testbench` ^11.5, `phpunit/phpunit` ^13.4,
+- `illuminate/support` and `symfony/uid` are required by name. The package has always used both, and
+  they came along with `illuminate/database`. `illuminate/console`, for `Table`, is suggested
+- Development dependencies: `infection/infection` ^0.35, `orchestra/testbench` ^11.5, `phpunit/phpunit` ^13.4,
   `phpstan/phpstan` ^2.4, `symfony/var-dumper` ^8.2, `ergebnis/composer-normalize` ^2.59
 - The archive Composer downloads leaves out the Docker and tooling files as well as `docs/` and
   `tests/`
@@ -70,14 +75,52 @@
   node
 - A `creating`, `updating` or `deleting` listener that wrote to the tree left it with colliding bounds or
   a hole
+- A `creating` or `updating` listener that started a tree while another node was becoming a root had it
+  share one tree id with that node. The node takes the next free id now, and a tree that was asked for
+  by its id is refused with `UniqueRootException`
+- A model that raises a version of its row with `increment()` in its own `performUpdate()` got broken
+  bounds with the second move of the same object
 - A listener called ahead of the package's, from `booting()` or from a trait named before `UseTree`, found
   the tree half done after an update and a delete. The tree is in order before the first `updated` or
   `deleted` listener is called now
+- A `saving` listener called ahead of the package's that answered with a value left a node with a new
+  `parent_id` where it was
+- An `updating` listener called ahead of the package's that gave a parent to a node becoming a root left it
+  a root with a parent
 - A `creating`, `updating` or `deleting` listener called ahead of the package's that answered with a value,
   as `fn($node) => $node->slug = ...` does, kept the package from its work: the children of a deleted node
   were left with no parent
 - A model that adds a condition to its update or delete, such as an optimistic lock, and finds no row had
   its bounds changed all the same, and nodes ended up on top of each other
+- A node that a constraint of the database refused left a hole in the numbering. `createOrFirst()` and
+  `firstOrCreate()` take that refusal for an answer, so there was no error to see
+- A delete that the database refused, for a foreign key that points at the node, left the children lifted to
+  its parent
+- Changes made to a target and not saved yet were lost when a node was put next to it: the target is read
+  back, and `$parent->save()` found nothing to write
+- A collection that had been linked took no notice of nodes added to it or taken out later, so `toTree()` left
+  them out of the tree. `linkNodes()` after `toTree()` set no `parent`, though it is what it is asked for
+- `HealthyChecker` and the repair failed with an SQL error on a model with a global scope that orders or with
+  `$withCount`, and on a connection with a table prefix
+- `has('descendants.descendants')`, `has('children.descendants')` and other existence queries inside one another
+  failed with an SQL error
+- `parentsByModelId()` took no further condition: with `where()`, `byLevel()` or `notRoot()` after it the column
+  was ambiguous
+- `lazyById()`, `chunkById()` and the like over `children()`, `descendants()` or any query in tree order skipped
+  nodes and repeated others
+- `Model::automaticallyEagerLoadRelationships()` had no effect on nodes
+- With a read replica that lags, two trees created in a row could get one id, and a node was refused a parent that
+  had just been created
+- `Table::fromModel()` printed no rows for a node that is not a root
+- A `delete()` that failed after its row was gone, for a deadlock, was skipped by the second attempt of
+  `DB::transaction($callback, 3)`
+- `Migrate` failed on a table in a schema of its own, `shop.nodes`
+- The parent column was a UUID next to an integer key when the model used `HasUuids` for another column
+- A UUID or another string key was cast to an integer in the parent column when Laravel learned of its type after
+  the package: with `HasUuids` in the same class, or with the `Table` attribute
+- An unsaved target raises the documented `UnsavedNodeException`, which extends the exception raised before
+- The documentation of UUID keys, of adding a tree to a table with rows and of the last step of the quick start
+  did not work as written
 - A parent or a tree that a `creating` or `updating` listener set was written, and the node went where it
   would have gone without it
 - `increment()` after a move that a listener or the database had refused changed the bounds and not
@@ -114,7 +157,8 @@
   `tree_id` instead. This is what mends a tree whose root alone was given a new id by `setTree()`
 - `fixSubTree()` pulled in a sibling whose bounds the branch overlapped
 - `whereAncestorOf()` returned nodes of other trees
-- A generated integer tree id could repeat the id of a trashed tree
+- A generated integer tree id could repeat the id of a trashed tree, or of one that a global scope of the
+  model hides
 - `up()` and `down()` stopped at a trashed sibling instead of stepping over it
 - `trashed()` still answered true after `restoreWithParents()` and `restoreWithDescendants()`
 - `fixMultiTree()` skipped nodes whose bounds lay outside their root, which are the ones a repair

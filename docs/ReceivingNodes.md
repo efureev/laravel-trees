@@ -52,7 +52,7 @@ $node->newNestedSetQuery()->descendantsQuery(1)->get();   // children only
 $node->siblings()->get();         // same parent, this node excluded
 $node->siblingsAndSelf()->get();
 
-$node->prevSibling()->first();    // the sibling immediately before
+$node->prevSibling()->first();    // the sibling immediately before, nobody if it is trashed
 $node->nextSibling()->first();
 $node->prevSiblings()->get();     // all siblings before
 $node->nextSiblings()->get();

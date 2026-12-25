@@ -133,8 +133,10 @@ Moving a node takes its descendants with it:
 ```php
 $shoes->appendTo($bags->refresh())->save();
 
-$boots->refresh()->isChildOf($bags);   // true — Boots came along
+$boots->refresh()->isChildOf($bags->refresh());   // true — Boots came along
 ```
+
+Both are read again: the comparison goes by the bounds in memory, and the move has changed those of either.
 
 ## 8. Delete
 

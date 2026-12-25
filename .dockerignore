@@ -3,6 +3,7 @@
 !.phpcs.xml
 !composer.json
 !docs/*.md
+!infection.json5
 !MigrationGuide.md
 !phpstan.neon
 !phpunit.xml

@@ -9,6 +9,7 @@ use Fureev\Trees\Exceptions\DeletedNodeHasChildrenException;
 use Fureev\Trees\Exceptions\Exception;
 use Fureev\Trees\Tests\Functional\UseCases\Forest;
 use Fureev\Trees\Tests\models\v5\AbstractModel;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -87,6 +88,26 @@ trait Deleting
             DeletedNodeHasChildrenException::class,
             fn() => $this->node('root')->delete()
         );
+    }
+
+    /**
+     * A button pressed twice. The numbers the branch had belong to the nodes after it by now.
+     */
+    #[Test]
+    #[Group('D14')]
+    #[Group('refused')]
+    public function aBranchIsNotDeletedTwiceThroughOneObject(): void
+    {
+        $this->plant('root(a(a1) b(b1) c)');
+        $a = $this->node('a');
+        $a->deleteWithChildren();
+        $this->assertForest('root(b(b1) c)');
+
+        $this->assertRefused(ModelNotFoundException::class, static fn() => $a->deleteWithChildren());
+        $this->assertRefused(ModelNotFoundException::class, static fn() => $a->removeDescendants());
+
+        static::assertNull($a->delete());
+        $this->assertForest('root(b(b1) c)');
     }
 
     #[Test]

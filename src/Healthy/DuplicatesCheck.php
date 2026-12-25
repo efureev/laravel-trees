@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Fureev\Trees\Healthy;
 
-use Fureev\Trees\QueryBuilderV2;
 use Illuminate\Database\Query\Builder;
 
 /**
@@ -75,9 +74,6 @@ final readonly class DuplicatesCheck extends AbstractCheck
      */
     private function boundsOf(string $column, string $keyName, ?string $tree): Builder
     {
-        /** @var QueryBuilderV2 $builder */
-        $builder = $this->model->newNestedSetQuery();
-
         $columns = [
             "$keyName as node",
             "$column as bound",
@@ -87,6 +83,6 @@ final readonly class DuplicatesCheck extends AbstractCheck
             $columns[] = "$tree as tree";
         }
 
-        return $builder->toBase()->select($columns);
+        return $this->nodes($columns);
     }
 }

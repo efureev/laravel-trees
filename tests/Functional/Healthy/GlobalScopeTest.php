@@ -63,6 +63,26 @@ class GlobalScopeTest extends AbstractFunctionalTreeTestCase
     }
 
     /**
+     * The next id was the one after the highest that the scope lets through.
+     */
+    #[Test]
+    #[Group('F64')]
+    #[Group('fixes')]
+    public function aNewTreeTakesNoIdOfAHiddenOne(): void
+    {
+        $this->node('foreign');
+        $this->node('mine');
+
+        static::assertSame(
+            [
+                'foreign' => 't1 1-2 L0 -',
+                'mine'    => 't2 1-2 L0 -',
+            ],
+            $this->shape()
+        );
+    }
+
+    /**
      * What the scope hides is not the check's business.
      */
     #[Test]
@@ -171,5 +191,40 @@ class GlobalScopeTest extends AbstractFunctionalTreeTestCase
         }
 
         static::assertSame($before, $this->shape());
+    }
+
+    /**
+     * All of them are named, for whoever has to look into it.
+     */
+    #[Test]
+    public function everyNodeInTheWayOfARepairIsNamed(): void
+    {
+        $root = $this->node('root');
+        $mids = array_map(fn(string $title) => $this->node($title, $root)->getKey(), ['m1', 'm2']);
+
+        foreach ($mids as $key) {
+            $this->node('foreign', GloballyScopedCategory::query()->find($key));
+        }
+
+        try {
+            GloballyScopedCategory::fixTree();
+            static::fail('The tree would be laid on top of the hidden nodes.');
+        } catch (Exception $e) {
+            static::assertStringContainsString("#$mids[0], #$mids[1]", $e->getMessage());
+        }
+
+        // The hidden ones are parents now, and what is under them can be seen.
+        $hidden = static::model()->newQueryWithoutScopes()->where('title', 'foreign')->orderBy('id')->pluck('id');
+
+        foreach ($hidden as $key) {
+            $this->node("under $key", static::model()->newQueryWithoutScopes()->find($key));
+        }
+
+        try {
+            GloballyScopedCategory::fixTree();
+            static::fail('The links to the hidden parents would be lost.');
+        } catch (Exception $e) {
+            static::assertStringContainsString("#$hidden[0], #$hidden[1]", $e->getMessage());
+        }
     }
 }

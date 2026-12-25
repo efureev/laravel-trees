@@ -48,7 +48,7 @@ abstract readonly class AbstractCheck
      */
     protected function nodes(array $columns, ?string $alias = null): Builder
     {
-        $nodes = $this->model->newNestedSetQuery()->toBase()->select($columns);
+        $nodes = $this->model->newNestedSetQuery()->toBase()->reorder()->select($columns);
 
         return $alias === null ? $nodes : $nodes->newQuery()->fromSub($nodes, $alias);
     }

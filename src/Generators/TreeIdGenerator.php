@@ -6,10 +6,8 @@ namespace Fureev\Trees\Generators;
 
 use Fureev\Trees\Config\Attribute;
 use Fureev\Trees\Config\FieldType;
-use Fureev\Trees\Config\Helper;
 use Fureev\Trees\Exceptions\Exception;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\SoftDeletingScope;
 use Illuminate\Support\Str;
 use Symfony\Component\Uid\Uuid;
 
@@ -47,12 +45,10 @@ final readonly class TreeIdGenerator implements GeneratorTreeIdContract
      */
     private function generateMaxId(Model $model): int
     {
-        // A trashed tree still holds its id: handing it out again puts two trees in one.
-        $query = Helper::isModelSoftDeletable($model)
-            ? $model->newQuery()->withoutGlobalScope(SoftDeletingScope::class)
-            : $model->newQuery();
-
-        return ((int)$query->max((string)$this->attribute) + 1);
+        // A tree that is trashed, or hidden by a scope of the model's own, still holds its id:
+        // handing it out again puts two trees in one.
+        // And one created a moment ago may not have reached a replica yet.
+        return ((int)$model->newQueryWithoutScopes()->useWritePdo()->max((string)$this->attribute) + 1);
     }
 
     /**

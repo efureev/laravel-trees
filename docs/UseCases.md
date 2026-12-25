@@ -96,8 +96,9 @@ UUID keys, one tree per legal entity, people and units moving between them.
 ```php
 class Unit extends Model
 {
-    use UseTree;
-    use HasUuids;
+    use UseTree, HasUuids {
+        HasUuids::uniqueIds insteadof UseTree;
+    }
 
     protected static function buildTree(): Builder
     {

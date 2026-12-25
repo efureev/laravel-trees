@@ -19,15 +19,21 @@
         "php": "^8.5",
         "ext-pdo": "*",
         "illuminate/database": "^13.0",
-        "illuminate/events": "^13.0"
+        "illuminate/events": "^13.0",
+        "illuminate/support": "^13.0",
+        "symfony/uid": "^7.4 || ^8.0"
     },
     "require-dev": {
         "ergebnis/composer-normalize": "^2.59",
+        "infection/infection": "^0.35",
         "orchestra/testbench": "^11.5",
         "phpstan/phpstan": "^2.4",
         "phpunit/phpunit": "^13.4",
         "squizlabs/php_codesniffer": "^4.0",
         "symfony/var-dumper": "^8.2"
+    },
+    "suggest": {
+        "illuminate/console": "To print a tree as a table in the console (^13.0)"
     },
     "autoload": {
         "psr-4": {
@@ -41,7 +47,8 @@
     },
     "config": {
         "allow-plugins": {
-            "ergebnis/composer-normalize": true
+            "ergebnis/composer-normalize": true,
+            "infection/extension-installer": true
         },
         "sort-packages": true
     },
@@ -67,6 +74,16 @@
             "@putenv PHP_VERSION=8.6",
             "@putenv COMPOSE_PROJECT_NAME=laravel-trees-php86",
             "docker compose up --build --abort-on-container-exit --exit-code-from gate gate; status=$?; docker compose down --volumes; exit $status"
+        ],
+        "mutation": [
+            "Composer\\Config::disableProcessTimeout",
+            "@php -d memory_limit=1G ./vendor/bin/infection --show-mutations=max --no-progress"
+        ],
+        "mutation:docker": [
+            "Composer\\Config::disableProcessTimeout",
+            "@putenv PHP_VERSION=8.5",
+            "@putenv COMPOSE_PROJECT_NAME=laravel-trees-php85",
+            "docker compose up --build --abort-on-container-exit --exit-code-from mutation mutation; status=$?; docker compose down --volumes; exit $status"
         ],
         "phpcs": "@php ./vendor/bin/phpcs",
         "phpstan": "@php ./vendor/bin/phpstan analyze -c phpstan.neon --no-progress --ansi",

@@ -146,54 +146,32 @@ class QueryBuilderV2 extends Builder
      */
     public function parentsByModelId(string|int $modelId, ?int $level = null, bool $andSelf = false): static
     {
-        $target = $this->model->newNestedSetQuery()
-            ->where($this->model->getKeyName(), $modelId)
-            ->limit(1);
+        $left  = (string)$this->model->leftAttribute();
+        $right = (string)$this->model->rightAttribute();
+
+        // Subqueries rather than a join, which would leave the caller's own conditions with two
+        // tables to choose their columns from.
+        $target = fn(string $column) => $this->model->newNestedSetQuery()->whereKey($modelId)->select($column);
+
+        $this
+            ->where($this->columnWithTbl($left), $andSelf ? '<=' : '<', $target($left))
+            ->where($this->columnWithTbl($right), $andSelf ? '>=' : '>', $target($right));
 
         if ($this->model->isMulti()) {
-            $treeAttrName = (string)$this->model->treeAttribute();
-
-            /** @var static $query */
-            $query = $this->joinSub(
-                $target,
-                't',
-                function ($join) use ($treeAttrName) {
-                    $join->on("t.$treeAttrName", '=', $this->columnWithTbl($treeAttrName));
-                }
-            );
-        } else {
-            // A single tree has no tree column to join on, and the subquery yields one row,
-            // so the join carries no condition at all.
-            /** @var static $query */
-            $query = $this->crossJoinSub($target, 't');
+            $tree = (string)$this->model->treeAttribute();
+            $this->where($this->columnWithTbl($tree), '=', $target($tree));
         }
-
-        $condition = [
-
-            [
-                $this->columnWithTbl((string)$this->model->leftAttribute()),
-                $andSelf ? '<=' : '<',
-                't.' . (string)$this->model->leftAttribute(),
-            ],
-            [
-                $this->columnWithTbl((string)$this->model->rightAttribute()),
-                $andSelf ? '>=' : '>',
-                't.' . (string)$this->model->rightAttribute(),
-            ],
-        ];
 
         if ($level !== null) {
-            $query->where(
-                $this->columnWithTbl((string)$this->model->levelAttribute()),
-                '>=',
-                $level,
-            );
+            $this->where($this->columnWithTbl((string)$this->model->levelAttribute()), '>=', $level);
         }
 
-        $query->select($this->columnWithTbl('*'));
-        $query->whereColumn($condition);
+        // Next to a join the keys of the other table would pass for those of the nodes.
+        if ($this->query->columns === null) {
+            $this->select($this->columnWithTbl('*'));
+        }
 
-        return $query->defaultOrder();
+        return $this->defaultOrder();
     }
 
     /**
@@ -334,7 +312,7 @@ class QueryBuilderV2 extends Builder
     }
 
     /**
-     * Get query for sibling before the node.
+     * Get query for the sibling that borders the node on the left. A trashed one is a sibling too.
      */
     public function prevSibling(): static
     {
@@ -353,12 +331,55 @@ class QueryBuilderV2 extends Builder
     }
 
     /**
-     * Get query for sibling before the node.
+     * Get query for the sibling that borders the node on the right. A trashed one is a sibling too.
      */
     public function nextSibling(): static
     {
         return $this->next()
             ->where((string)$this->model->parentAttribute(), $this->model->parentValue());
+    }
+
+    /**
+     * Paging by key goes by the order of the keys. The one by `lft` that the relations and the
+     * tree queries bring along ranked above it, and nodes were skipped or came twice.
+     *
+     * @param int $perPage
+     * @param int|string|null $lastId
+     * @param string $column
+     */
+    public function forPageAfterId($perPage = 15, $lastId = 0, $column = 'id'): static
+    {
+        $this->dropTreeOrder();
+        $this->query->forPageAfterId($perPage, $lastId, $column);
+
+        return $this;
+    }
+
+    /**
+     * @param int $perPage
+     * @param int|string|null $lastId
+     * @param string $column
+     */
+    public function forPageBeforeId($perPage = 15, $lastId = 0, $column = 'id'): static
+    {
+        $this->dropTreeOrder();
+        $this->query->forPageBeforeId($perPage, $lastId, $column);
+
+        return $this;
+    }
+
+    private function dropTreeOrder(): void
+    {
+        $names = [
+            (string)$this->model->leftAttribute(),
+            (string)$this->model->rightAttribute(),
+        ];
+        $names = array_merge($names, array_map($this->columnWithTbl(...), $names));
+
+        $this->query->orders = array_filter(
+            ($this->query->orders ?? []),
+            static fn(array $order) => !in_array(($order['column'] ?? null), $names, true)
+        );
     }
 
     /**

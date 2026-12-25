@@ -106,6 +106,7 @@ cell that says something else, or a public method without a case fails the build
 | D11 | Everything below a node, every node in turn | `removeDescendants()` | ✓ | – | ✓ | – |
 | D12 | By key | `destroy($keys)` | ✓ | – | ✓ | – |
 | D13 | A collection, node by node | `$nodes->each->delete()` | ✓ | – | ✓ | – |
+| D14 | A branch that the object has deleted already | `$node->deleteWithChildren()` | ✗ | ✗ | ✗ | ✗ |
 
 D01, D02, D10 and D11 are done twice for each node: through an object just read, and through one that
 was read before somebody else's write.
@@ -133,6 +134,7 @@ was read before somebody else's write.
 | R17 | A listener calls a restore off | `restoring` returns `false` | – | ✓ | – | ✓ |
 | R18 | A branch is trashed around a node that was in the trash already, which keeps its date | `removeDescendants()`, `deleteWithChildren(false)` | – | ✓ | – | ✓ |
 | R19 | A purge that was refused does not turn the next delete into one | `forceDelete()`, `isForceDeleting()` | – | ✓ | – | ✓ |
+| R20 | The sibling next to a trashed one: the adjacent, and the closest living | `nextSibling()`, `nextSiblings()->defaultOrder()->first()` | – | ✓ | – | ✓ |
 
 ## Reading
 
@@ -156,6 +158,10 @@ was read before somebody else's write.
 | Q16 | The position, whatever the columns are called | `leftValue()`, `leftAttribute()` and the like | ✓ | ✓ | ✓ | ✓ |
 | Q20 | One tree out of many | `byTree($id)`, `root()` | – | – | ✓ | ✓ |
 | Q21 | The siblings of a root: none, or the other roots | `$root->siblings()` | ✓ | ✓ | ✓ | ✓ |
+| Q22 | Nodes by what their relatives have | `has('children.descendants')`, `has('parent.ancestors')` | ✓ | ✓ | ✓ | ✓ |
+| Q23 | The way up from a key, with a condition on top | `parentsByModelId($id)->where(...)`, `->byLevel($level)` | ✓ | ✓ | ✓ | ✓ |
+| Q24 | A branch page by page | `descendants()->lazyById()`, `children()->chunkById()` | ✓ | ✓ | ✓ | ✓ |
+| Q25 | Relations that load themselves | `Model::automaticallyEagerLoadRelationships()` | ✓ | ✓ | ✓ | ✓ |
 
 ## Collections and tables
 
@@ -170,6 +176,7 @@ was read before somebody else's write.
 | T07 | A tree in the console | `Table::fromModel()`, `fromTree()`, `fromQuery()` | ✓ | ✓ | ✓ | ✓ |
 | T08 | The missing nodes in between | `fillMissingIntermediateNodes()`, `linkNodes()` | ✓ | ✓ | ✓ | ✓ |
 | T09 | A table of a collection at hand | `setCollection()`, `setOutput()`, `hideLevel()` | ✓ | ✓ | ✓ | ✓ |
+| T10 | A branch in the console | `Table::fromModel($node)` | ✓ | ✓ | ✓ | ✓ |
 
 ## Checking and repairing
 
@@ -239,13 +246,29 @@ These need a model or a setup that the shapes above do not have.
 | K05 | A plain save that creates the root | `ExtensionPointsTest::setRootAttributeMakesAPlainSaveCreateTheRoot` |
 | K06 | Restore routines of your own | `RestoreTest::theRestoreRoutinesCanBeReplacedByTheModel` |
 | K07 | Many trees and no generator of ids | `NoGeneratorTest::aRootWithoutATreeIdIsRefused`, `NoGeneratorTest::aRootWithAnExplicitTreeIdIsAccepted` |
-| K08 | Trees narrowed by attributes, `getScopeAttributes()` | `ScopedQueryTest::theScopeAttributeReachesTheQuery`, `ScopedQueryTest::aNodeIsCreatedByParentIdBeforeItsScopeIsFilledIn` |
+| K08 | Trees narrowed by attributes, `getScopeAttributes()` | `ScopedQueryTest::theScopeAttributeReachesTheQuery`, `ScopedQueryTest::theScopeAttributeReachesAnEagerLoad`, `ScopedQueryTest::aNodeIsCreatedByParentIdBeforeItsScopeIsFilledIn` |
 | K09 | A model on another connection | `ConnectionTest::theShiftRunsOnTheModelsOwnConnection`, `ConnectionTest::theTreeIsBuiltCorrectlyOnAnotherConnection` |
 | K10 | A delete that cascades through the models | `CascadingDeleteTest::aCascadeTakesTheWholeBranch` |
 | K11 | Two writers at once: a broken tree without a transaction, a wait with one | `ConcurrencyTest::twoWritersWithoutATransactionCorruptTheTree`, `ConcurrencyTest::aTransactionKeepsTheSecondWriterOut`, `ConcurrencyTest::aWriterWhoCameWhileAListenerRanIsReckonedWith` |
 | K12 | Large and deep trees | `LargeTreeTest::theShiftReachesTheFarEndOfALargeTree`, `LargeTreeTest::aDeepChainIsWalkedWithoutRunningOutOfStack`, `LargeTreeTest::aMillionNodesAcrossTenTrees` |
-| K13 | A model, or a trait next to the package's, that overrides methods of Eloquent | `ModelOverridesTest::aModelThatOverridesEloquentKeepsItsTree`, `ModelOverridesTest::aConditionOnTheUpdateDecidesOnTheMoveAsWell`, `ModelOverridesTest::aConditionOnTheDeleteLeavesTheRowItsRoom`, `ModelOverridesTest::aDeleteByAQueryOfTheApplicationsMovesNoChildren` |
-| K14 | A listener called ahead of the package's: registered in `booting()`, or by a trait named before `UseTree` | `EarlyListenerTest::aNodeAddedAheadOfTheMoveIsReckonedWith`, `EarlyListenerTest::aNodeSavedAheadOfItsDeleteHandsItsChildrenOver`, `EarlyListenerTest::theFirstRootIsSavedAgain`, `EarlyListenerTest::aNodeIsSavedAgainWhereItWasPut`, `EarlyListenerTest::aBranchSavedAheadOfItsDeleteGoesAsAWhole`, `EarlyListenerTest::nodesAddedAheadOfTheGapBeingClosedAreReckonedWith`, `EarlyListenerTest::aRowThatIsPlacedAfterTheInsertIsPlacedBeforeItIsSavedAgain`, `EarlyListenerTest::theParentIsAmongTheChanges`, `EarlyListenerTest::aListenerThatAnswersDoesNotKeepThePackageFromItsWork`, `EarlyListenerTest::aListenerThatAnswersDoesNotLetARootGoFromAboveItsChildren`, `EarlyListenerTest::anAnswerToUpdatingDoesNotKeepThePackageFromReadingTheTarget`, `EarlyListenerTest::aNodeSavedAgainAfterItsMoveStaysWhereItWasPut` |
+| K13 | A model, or a trait next to the package's, that overrides methods of Eloquent, or writes its row with statements of its own | `ModelOverridesTest::aModelThatOverridesEloquentKeepsItsTree`, `ModelOverridesTest::aConditionOnTheUpdateDecidesOnTheMoveAsWell`, `ModelOverridesTest::aConditionOnTheDeleteLeavesTheBranchAlone`, `ModelOverridesTest::aConditionOnTheDeleteLeavesALeafAlone`, `ModelOverridesTest::theValuesTheModelInsertsAreItsOwn`, `ModelOverridesTest::aDeleteByAQueryOfTheApplicationsMovesNoChildren`, `OwnStatementsTest::aMoveWrittenByTheModelItselfIsMade`, `OwnStatementsTest::anOrderWrittenByTheModelItselfIsKept`, `OwnStatementsTest::aMoveTheModelDidNotWriteIsNotMade`, `OwnStatementsTest::aDeleteMadeByTheModelItselfHandsTheChildrenOver`, `OwnStatementsTest::aRowThatIsMarkedInsteadKeepsItsPlace`, `OwnStatementsTest::aValueThatIsNeverTheSameTwiceDoesNotHoldTheMoveUp`, `OwnStatementsTest::aRevisionRaisedByTheUpdateItselfGoesAlongWithTheMove`, `OwnStatementsTest::aCounterRaisedByAQueryIsNotTheUpdate`, `OwnStatementsTest::aVersionRaisedWithACounterGoesAlongWithTheMove`, `OwnStatementsTest::aParentGivenByAListenerIsHeededWithTheVersionRaisedFirst`, `OwnStatementsTest::aSecondRootWrittenByTheModelItselfIsReported`, `OwnStatementsTest::aRowThatIsGoneByNowIsNotFollowed` |
+| K14 | A listener called ahead of the package's: registered in `booting()`, or by a trait named before `UseTree` | `EarlyListenerTest::aNodeAddedAheadOfTheMoveIsReckonedWith`, `EarlyListenerTest::aNodeSavedAheadOfItsDeleteHandsItsChildrenOver`, `EarlyListenerTest::theFirstRootIsSavedAgain`, `EarlyListenerTest::aNodeIsSavedAgainWhereItWasPut`, `EarlyListenerTest::aBranchSavedAheadOfItsDeleteGoesAsAWhole`, `EarlyListenerTest::nodesAddedAheadOfTheGapBeingClosedAreReckonedWith`, `EarlyListenerTest::aRowThatIsPlacedAfterTheInsertIsPlacedBeforeItIsSavedAgain`, `EarlyListenerTest::theParentIsAmongTheChanges`, `EarlyListenerTest::aListenerThatAnswersDoesNotKeepThePackageFromItsWork`, `EarlyListenerTest::aListenerThatAnswersDoesNotLetARootGoFromAboveItsChildren`, `EarlyListenerTest::anAnswerToUpdatingDoesNotKeepThePackageFromReadingTheTarget`, `EarlyListenerTest::aNodeSavedAgainAfterItsMoveStaysWhereItWasPut`, `PromotionHeardTest::anAnswerAheadOfThePackageDoesNotKeepANodeFromBecomingARoot`, `EarlyListenerTest::anAnswerToSavingDoesNotKeepANodeFromFollowingItsParentColumn`, `EarlyListenerTest::aNodeTheListenerHasMovedChangesPlacesWithItsSibling`, `EarlyListenerTest::aForcedSaveLeavesANodeWhereTheListenerHasPutIt`, `ListenerCombinationsTest::aParentGivenAheadOfThePackageDoesNotStayWithARoot`, `EarlyListenerTest::aForcedSaveDoesNotForceTheOnesAfterIt`, `EarlyListenerTest::aQueryOfTheListenersForTheSameColumnsIsNotTheUpdate`, `EarlyListenerTest::aRowPlacedAfterTheInsertIsNotPlacedAgainByTheNextSave` |
+| K15 | A constraint of the database refuses a node or a delete, with no transaction | `RefusedByTheDatabaseTest::createOrFirstThatFindsTheNodeLeavesNoRoom`, `RefusedByTheDatabaseTest::aRefusedNodeLeavesNoRoom`, `RefusedByTheDatabaseTest::aTransactionIsLeftToWhoeverOpenedIt`, `RefusedByTheDatabaseTest::aRefusedDeleteLeavesTheChildrenWhereTheyWere`, `RefusedByTheDatabaseTest::aRefusedBranchStays` |
+| K16 | A target, or the node itself, with changes that are still to be saved, its key among them | `UnsavedEditsTest::theTargetKeepsWhatIsStillToBeSaved`, `UnsavedEditsTest::thePlaceOfTheTargetIsNotAnEdit`, `UnsavedEditsTest::aKeyStillToBeSavedIsNotTheOneOfTheRow`, `UnsavedEditsTest::theChildrenGoByTheKeyOfTheRow`, `UnsavedEditsTest::aListenerFindsTheRowUnderItsNewKey`, `UnsavedEditsTest::aCopyDoesNotWriteToTheRowItWasReadFrom`, `UnsavedEditsTest::aNodeKnowsItselfUnderItsNewKey`, `UnsavedEditsTest::aKeyMayBeAnObject`, `UnsavedEditsTest::aCopyFindsItsPlaceBesideItsSource` |
+| K17 | Reads that go to a replica, which has not caught up | `ReadReplicaTest::aWriteDoesNotRestOnTheReplica`, `ReadReplicaTest::aTakenTreeIsTakenWhateverTheReplicaSays`, `ReadReplicaTest::aRepairLooksTheNodeUpWhereItWasWritten` |
+| K18 | What the migration makes: the indexes, and a table in a schema of its own, `shop.nodes` | `MigratedTableTest::aTableInASchemaOfItsOwnGetsItsIndexes`, `MigratedTableTest::theIndexesCoverWhatIsLookedUp` |
+| K19 | A table that has rows already becomes a tree, or several | `MigratedTableTest::aTableWithRowsBecomesATree`, `MigratedTableTest::aTableWithRowsBecomesSeveralTrees` |
+| K20 | Keys declared the ways Laravel has: `HasUuids` next to `UseTree`, the `Table` attribute, a public UUID beside an integer key | `MigratedTableTest::theParentIsOfTheTypeOfTheKeyRatherThanOfAnotherId`, `MigratedTableTest::theTypeOfTheKeyIsKnownInTime`, `MigratedTableTest::aKeyOfTheApplicationsOwnMakingIsAString` |
+| K21 | Two roots in one tree, left by an older version, are taken apart | `OneRootPerTreeTest::twoRootsAreTakenApart` |
+| K22 | A model with an order, a column that counts and a table prefix, checked and repaired | `DecoratedModelTest::aHealthyTreeIsToldFromABrokenOne` |
+| K23 | A write rewrites no row it has no business with, and an eager load reads none | `UntouchedRowsTest::anInsertWritesWhatComesAfterItAndWhatItIsIn`, `UntouchedRowsTest::aMoveWritesWhatLiesInBetween`, `UntouchedRowsTest::aSaveThatIsNotAboutTheTreeTakesOneStatement`, `UntouchedRowsTest::anEagerLoadReadsTheRelativesAlone` |
+| K24 | What a restore, or the delete of a branch, tells the object and the listeners | `RestoreTest::aRestoredObjectIsAsGoodAsAReadOne`, `RestoreTest::aRestoreMovesNothing`, `RestoreTest::everyListenerHearsOfADeletedBranch` |
+| K25 | A form that sends along the parent the row has already | `StaleParentTest::theParentTheRowHasAlreadyIsNotAMove` |
+| K26 | A root that is written with `saveOrIgnore()` | `OneRootPerTreeTest::aRootThatIsSavedOrIgnoredKeepsTheTreeItWasGiven` |
+| K27 | A counter raised amid a save, or after one that was refused | `CounterTest::aCounterRaisedAmidASaveLeavesTheMoveToIt`, `CounterTest::aCounterDoesNotCarryOutAReorderThatWasCalledOff`, `CounterTest::aCounterLeavesTheMoveTheDatabaseRefused`, `CounterTest::aCounterHasNothingToDoWithARefusedTarget`, `CounterTest::aCounterThatMayFailLetsNoImpossibleMoveThrough`, `CounterTest::aCounterRaisedByACounterLeavesTheMoveToTheSave`, `CounterTest::aCounterIsToldFromTheSaveWhateverTheEventsGoThrough`, `CounterTest::aCounterDoesNotWriteTheNewKey`, `CounterTest::aCounterDoesNotCarryOutAReorderThatIsCalledOffAfterIt` |
+| K28 | A transaction that is run again: `DB::transaction($callback, 3)` | `SecondAttemptTest::aMoveIsMade`, `SecondAttemptTest::aBranchIsDeleted`, `SecondAttemptTest::aNodeIsDeletedAndItsChildrenStay`, `SecondAttemptTest::aNodeIsInserted` |
+| K29 | A tree started by a listener, or the node moved by it, while the node becomes a root | `OneRootPerTreeTest::aTreeStartedWhileANodeIsPromotedIsAnother`, `PromotionHeardTest::aTreeStartedMeanwhileKeepsItsId`, `PromotionHeardTest::soDoesOneStartedWhileARootIsInserted`, `PromotionHeardTest::aTreeAskedForByItsIdIsRefusedOnceItIsTaken`, `PromotionHeardTest::aNodeTheListenerHasMovedLeavesTheTreeItIsIn`, `PromotionHeardTest::anIdPickedTwiceIsNotOneThatWasAskedFor` |
+| K30 | Where a node goes, how the model writes its row and what a listener does meanwhile, each with each | `ListenerCombinationsTest::theTreeIsSoundWhateverComesTogether`, `ListenerCombinationsTest::aRowWrittenByTheModelItselfIsFollowedToTheParentItNames`, `ListenerCombinationsTest::aRowThatNamesAnImpossibleParentIsReported`, `ListenerCombinationsTest::aPlaceBesideARootIsRefusedAllTheSame`, `ListenerCombinationsTest::aNewTitleMovesNothingInABrokenTree`, `ListenerCombinationsTest::aRowIsNotTakenToLieWhereItsNumbersWouldFit`, `ListenerCombinationsTest::aRowThatIsInItsPlaceIsLeftThere` |
 
 ---
 
@@ -286,7 +309,7 @@ a row of the matrix above.
 | F28 | `fixTree()` without a root numbered all the trees as one | `RepairTest::withoutARootEveryTreeIsRepaired` |
 | F29 | `fixMultiTree()` skipped the nodes outside the bounds of their root | `RepairTest::aNodeOutsideTheRangeOfItsRootIsRepaired`, `RepairTest::aRootWithDamagedBoundsIsRepaired`, `RepairTest::aTreeWithoutARootIsRepaired` |
 | F30 | The repair took a parent in another tree for one that is gone | `RepairTest::aRootInATreeOfItsOwnGetsItsBranchBack`, `RepairTest::repairingOneTreeRepairsTheOnesItsNodesAreScatteredOver`, `RepairTest::aCycleAcrossTreesEndsUpInOneOfThem`, `RepairTest::aBranchBelowACycleAcrossTreesIsRepaired` |
-| F31 | The repair flattened the branch below a broken link | `RepairTest::anOrphanedBranchKeepsItsShape`, `RepairTest::aCycleIsOpenedInOnePlace` |
+| F31 | The repair flattened the branch below a broken link | `RepairTest::anOrphanedBranchKeepsItsShape`, `RepairTest::anOrphanInABranchIsHungFromTheTopOfTheBranch`, `RepairTest::aCycleIsOpenedInOnePlace`, `RepairTest::aNodeBelowACycleStaysWhereItIsWhereverItComes` |
 | F32 | `fixSubTree()` pulled in a sibling the branch overlapped | `RepairTest::aBranchThatOverlapsItsSiblingDoesNotSwallowIt` |
 | F33 | `fixSubTree()` did not shift the trashed nodes along | `RepairSoftDeleteTest::growingABranchMovesTheTrashedNodesAfterIt` |
 | F34 | The repair used what PHP 8.5 deprecates | `RepairSoftDeleteTest::repairRaisesNoDeprecations` |
@@ -300,11 +323,11 @@ a row of the matrix above.
 | F42 | A `creating` listener that called the insert off, or threw, left a hole in the numbering | E01, E04 |
 | F43 | A `deleting` listener that called the delete off found the children lifted out of the node | E03, E15 |
 | F44 | `deleteWithChildren()` deleted the nodes that follow, when a listener had deleted the children first | E05 |
-| F45 | A listener that wrote to the tree during an insert, a move or a delete left colliding bounds or a hole | E06, E07, E08, E17 |
+| F45 | A listener that wrote to the tree during an insert, a move or a delete left colliding bounds or a hole | E06, E07, E08, E17, `PromotionHeardTest::aNodeTheListenerHasMovedLeavesTheTreeItIsIn`, `EarlyListenerTest::aNodeTheListenerHasMovedChangesPlacesWithItsSibling`, `EarlyListenerTest::aForcedSaveLeavesANodeWhereTheListenerHasPutIt` |
 | F46 | `saveOrIgnore()` left a hole when the row was ignored | E09 |
 | F47 | `Table::draw()` ignored what `setOutput()` had set and printed nothing | T09 |
 | F48 | A parent or a tree chosen by a listener was written, and the node went somewhere else | E14, E18 |
-| F49 | `increment()` after a move that was refused changed the bounds and not `parent_id` | E16 |
+| F49 | `increment()` after a move that was refused changed the bounds and not `parent_id` | E16, `CounterTest::aCounterDoesNotCarryOutAReorderThatWasCalledOff` |
 | F50 | `forceSave()` through an object out of date wrote its old parent back | `StaleNodeTest::aForcedSaveDoesNotWriteAnOldParentBack` |
 | F51 | `fixSubTree()` through an object out of date broke a sound tree | `RepairTest::aSoundTreeIsLeftAloneByAnObjectOutOfDate` |
 | F52 | `HealthyChecker` called a tree sound whose nodes lay astride one another, inside a node that is not their parent, or a level too deep all together | H13 |
@@ -314,7 +337,28 @@ a row of the matrix above.
 | F56 | `fixTree($root)` with a root read without its tree column numbered every tree as one | `RepairTest::aRootReadWithoutItsTreeRepairsItsTreeAlone` |
 | F57 | `makeGap()` called on the class shifted every tree in the table | `MakeGapTest::aGapInNoTreeInParticularIsRefused` |
 | F58 | A listener called ahead of the package's found the tree half done: what it wrote collided with the rest of a move or a delete, and a branch it saved on its way out was refused. One that answered with a value kept the package from its work | `EarlyListenerTest::aNodeAddedAheadOfTheMoveIsReckonedWith`, `EarlyListenerTest::aBranchSavedAheadOfItsDeleteGoesAsAWhole`, `EarlyListenerTest::nodesAddedAheadOfTheGapBeingClosedAreReckonedWith`, `EarlyListenerTest::aListenerThatAnswersDoesNotKeepThePackageFromItsWork`, `EarlyListenerTest::aListenerThatAnswersDoesNotLetARootGoFromAboveItsChildren` |
-| F59 | A model that adds a condition to its update or delete, such as an optimistic lock, and finds no row: the bounds were changed as if it had, and the nodes collided | `ModelOverridesTest::aConditionOnTheUpdateDecidesOnTheMoveAsWell`, `ModelOverridesTest::aConditionOnTheDeleteLeavesTheRowItsRoom` |
+| F59 | A model that adds a condition to its update or delete, such as an optimistic lock, and finds no row: the bounds were changed as if it had, and the nodes collided | `ModelOverridesTest::aConditionOnTheUpdateDecidesOnTheMoveAsWell`, `ModelOverridesTest::aConditionOnTheDeleteLeavesTheBranchAlone` |
+| F60 | A node the database refused left a hole in the numbering. `createOrFirst()` takes the refusal for an answer, so nobody saw an error | `RefusedByTheDatabaseTest::createOrFirstThatFindsTheNodeLeavesNoRoom`, `RefusedByTheDatabaseTest::aRefusedNodeLeavesNoRoom` |
+| F61 | A delete the database refused, for a foreign key that points at the node, left its children lifted to its parent | `RefusedByTheDatabaseTest::aRefusedDeleteLeavesTheChildrenWhereTheyWere` |
+| F62 | A write lost what was changed on its target and not saved yet | `UnsavedEditsTest::theTargetKeepsWhatIsStillToBeSaved` |
+| F63 | A collection linked once stayed as it was: nodes added later were missing from the tree, and a call that asks for the parents set none | `CollectionEdgeCasesTest::nodesThatCameOrWentAreLinkedAnew`, `CollectionEdgeCasesTest::parentsAreLinkedWhenTheyAreAskedForLater` |
+| F64 | A new tree could be given the id of one that a global scope hides, a tenant's for one, and the two became one tree | `GlobalScopeTest::aNewTreeTakesNoIdOfAHiddenOne` |
+| F65 | The checks and the repair failed with an SQL error on a model with a scope that orders or with `$withCount`, and on a connection with a table prefix | `DecoratedModelTest::aHealthyTreeIsToldFromABrokenOne` |
+| F66 | An existence query inside another, `has('children.descendants')`, failed with an SQL error | Q22 |
+| F67 | `parentsByModelId()` took no further condition: every column was ambiguous | Q23 |
+| F68 | `lazyById()` and `chunkById()` over a branch skipped nodes and repeated others | Q24 |
+| F69 | A delete that failed after the row was gone was skipped when the transaction was run again | `SecondAttemptTest::aNodeIsDeletedAndItsChildrenStay` |
+| F70 | `Model::automaticallyEagerLoadRelationships()` had no effect on nodes | Q25 |
+| F71 | With a read replica, two trees in a row got one id, and a node was refused a parent that had just been created | `ReadReplicaTest::aWriteDoesNotRestOnTheReplica`, `ReadReplicaTest::aTakenTreeIsTakenWhateverTheReplicaSays` |
+| F72 | `Table::fromModel()` printed nothing for any node but a root | T10 |
+| F73 | The migration failed on a table in a schema of its own | `MigratedTableTest::aTableInASchemaOfItsOwnGetsItsIndexes` |
+| F74 | An integer key next to a public UUID got a UUID parent column | `MigratedTableTest::theParentIsOfTheTypeOfTheKeyRatherThanOfAnotherId` |
+| F75 | An unsaved target raised the base exception instead of the documented `UnsavedNodeException` | C11 |
+| F76 | A string key was taken for an integer when Laravel learned of it after the package: `HasUuids` in the same class, the `Table` attribute | `MigratedTableTest::theTypeOfTheKeyIsKnownInTime` |
+| F77 | A new root was given the id of a tree that a listener had started meanwhile, and the two became one tree | `PromotionHeardTest::aTreeStartedMeanwhileKeepsItsId`, `PromotionHeardTest::soDoesOneStartedWhileARootIsInserted`, `PromotionHeardTest::aTreeAskedForByItsIdIsRefusedOnceItIsTaken` |
+| F78 | A model that raises a version of its row with `increment()` in `performUpdate()` broke the bounds with the second move | `OwnStatementsTest::aVersionRaisedWithACounterGoesAlongWithTheMove` |
+| F79 | A node that became a root kept the parent a listener ahead of the package's had given it | `ListenerCombinationsTest::aParentGivenAheadOfThePackageDoesNotStayWithARoot` |
+| F80 | With a `saving` listener ahead of the package's that answers with a value, a new `parent_id` was written and the node stayed where it was | `EarlyListenerTest::anAnswerToSavingDoesNotKeepANodeFromFollowingItsParentColumn` |
 
 To see them fail, run the tests against the sources of that release:
 
@@ -328,8 +372,9 @@ docker compose run --rm --build -e OWN_DEPRECATIONS=allow \
 docker compose down --volumes
 ```
 
-Every one of them fails there. Without the `-v` line they run on the sources at hand, and every one
-passes. `PHP_VERSION=8.6` in front of `docker compose run` does it on PHP 8.6.
+Every one of them fails there, though not with each of its data sets. Without the `-v` line they run
+on the sources at hand, and every one passes. `PHP_VERSION=8.6` in front of `docker compose run`
+does it on PHP 8.6.
 
 ## Related
 

@@ -157,6 +157,35 @@ class RepairTest extends AbstractFunctionalTreeTestCase
     }
 
     /**
+     * It hangs from the node the repair was asked for, next to the children that are there.
+     */
+    #[Test]
+    #[Group('F31')]
+    #[Group('fixes')]
+    public function anOrphanInABranchIsHungFromTheTopOfTheBranch(): void
+    {
+        $root   = $this->node('root');
+        $branch = $this->node('branch', $root);
+        $this->node('first', $branch);
+        $this->node('leaf', $this->node('orphan', $branch));
+        $this->corrupt('orphan', ['parent_id' => 999]);
+
+        FixableMultiCategory::fixTree($branch);
+
+        static::assertSame(
+            [
+                'root'   => 't1 1-10 L0 -',
+                'branch' => 't1 2-9 L1 root',
+                'first'  => 't1 3-4 L2 branch',
+                'orphan' => 't1 5-8 L2 branch',
+                'leaf'   => 't1 6-7 L3 orphan',
+            ],
+            $this->shape()
+        );
+        $this->assertHealthy();
+    }
+
+    /**
      * `a` and `b` name each other, and `leaf` hangs from `b`. One link has to go to open the
      * cycle; the leaf is below it, not on it.
      */
@@ -179,6 +208,29 @@ class RepairTest extends AbstractFunctionalTreeTestCase
 
         static::assertSame('b', $parents['leaf']);
         static::assertContains([$parents['a'], $parents['b']], [['root', 'a'], ['b', 'root']]);
+        $this->assertHealthy();
+    }
+
+    /**
+     * The one that is taken out first is the one the search begins with, unless it is only below.
+     */
+    #[Test]
+    #[Group('F31')]
+    #[Group('fixes')]
+    public function aNodeBelowACycleStaysWhereItIsWhereverItComes(): void
+    {
+        $root = $this->node('root');
+        $a    = $this->node('a', $root);
+        $b    = $this->node('b', $root);
+        $this->node('leaf', $b);
+
+        $this->corrupt('a', ['parent_id' => $b->getKey()]);
+        $this->corrupt('b', ['parent_id' => $a->getKey()]);
+        $this->corrupt('leaf', ['lft' => 0]);
+
+        FixableMultiCategory::fixMultiTree();
+
+        static::assertStringEndsWith(' b', $this->shape()['leaf']);
         $this->assertHealthy();
     }
 

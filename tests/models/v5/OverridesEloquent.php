@@ -25,7 +25,9 @@ trait OverridesEloquent
     {
         $this->calls[] = __FUNCTION__;
 
-        return parent::getAttributesForInsert();
+        $values = parent::getAttributesForInsert();
+
+        return array_replace($values, ['title' => trim($values['title'])]);
     }
 
     /**

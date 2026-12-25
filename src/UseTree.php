@@ -8,6 +8,7 @@ use Fureev\Trees\Config\Builder;
 use Fureev\Trees\Config\Config;
 use Fureev\Trees\Config\FieldType;
 use Fureev\Trees\Exceptions\Exception;
+use Illuminate\Database\Eloquent\Attributes\Table;
 use Illuminate\Database\Eloquent\Concerns\HasUlids;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
@@ -32,6 +33,7 @@ trait UseTree
 
     public function initializeUseTree(): void
     {
+        $this->settleDeclaredKey();
         $this->rebuildTreeConfig();
         $this->mergeTreeCasts();
     }
@@ -87,17 +89,45 @@ trait UseTree
 
     private function resolveFieldType(): FieldType
     {
-        $traits = class_uses_recursive($this);
+        $keyType = $this->getKeyType();
+        $traits  = class_uses_recursive($this);
 
-        if ($this->usesUniqueIds()) {
+        // The traits make ids for the columns they are told to, and the key need not be one of them:
+        // an integer key next to a public `uuid` is an integer still.
+        if ($this->usesUniqueIds() && in_array($this->getKeyName(), $this->uniqueIds(), true)) {
             return match (true) {
                 isset($traits[HasUlids::class]) => FieldType::ULID,
                 isset($traits[HasUuids::class]) => FieldType::UUID,
-                default                         => FieldType::fromString($this->getKeyType()),
+                default                         => FieldType::fromString($keyType),
             };
         }
 
-        return FieldType::fromString($this->getKeyType());
+        return FieldType::fromString($keyType);
+    }
+
+    /**
+     * Let the key be what it will be once the model is set up.
+     *
+     * Laravel learns of it from two places that may have their turn after the package had its own:
+     * the trait for unique ids, when it is named after this one, and the `Table` attribute. Until
+     * then the key is an integer called `id`, and a parent column that is cast to one loses what a
+     * UUID holds. Both are idempotent: Laravel does the same once more.
+     */
+    private function settleDeclaredKey(): void
+    {
+        if (method_exists($this, 'initializeHasUniqueStringIds')) {
+            $this->initializeHasUniqueStringIds();
+        }
+
+        $table = static::resolveClassAttribute(Table::class);
+
+        if ($this->primaryKey === 'id' && is_string($table?->key)) {
+            $this->primaryKey = $table->key;
+        }
+
+        if ($this->keyType === 'int' && $table?->keyType !== null) {
+            $this->keyType = $table->keyType;
+        }
     }
 
     /**

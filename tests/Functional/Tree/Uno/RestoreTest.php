@@ -7,6 +7,7 @@ namespace Fureev\Trees\Tests\Functional\Tree\Uno;
 use Fureev\Trees\Tests\Functional\AbstractFunctionalTreeTestCase;
 use Fureev\Trees\Tests\models\v5\ArchivedCategory;
 use Fureev\Trees\Tests\models\v5\CustomRestoreCategory;
+use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\Attributes\Group;
 use PHPUnit\Framework\Attributes\Test;
 
@@ -192,5 +193,109 @@ class RestoreTest extends AbstractFunctionalTreeTestCase
         } finally {
             CustomRestoreCategory::useCustomRestore();
         }
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function restores(): array
+    {
+        return [
+            'upwards'   => [
+                'restoreWithParents',
+                'mid',
+            ],
+            'downwards' => [
+                'restoreWithDescendants',
+                'leaf',
+            ],
+        ];
+    }
+
+    /**
+     * The rows are brought back by a query, and the object has to end up as if by `restore()`.
+     */
+    #[Test]
+    #[Group('K24')]
+    #[DataProvider('restores')]
+    public function aRestoredObjectIsAsGoodAsAReadOne(string $restore, string $other): void
+    {
+        $nodes = $this->buildChain();
+        $sub   = $nodes['sub'];
+        $nodes['mid']->deleteWithChildren(false);
+
+        $heard = [];
+        ArchivedCategory::restored(
+            static function () use (&$heard) {
+                $heard[] = 'first';
+
+                return 'an answer that is not null';
+            }
+        );
+        ArchivedCategory::restored(
+            static function () use (&$heard) {
+                $heard[] = 'second';
+            }
+        );
+
+        static::assertNull($sub->$restore('2999-01-01 00:00:00'));
+        static::assertCount(1, ArchivedCategory::all());
+
+        $heard = [];
+        static::assertSame($sub->getKey(), $sub->$restore());
+        static::assertSame(['first', 'second'], $heard);
+        static::assertTrue($sub->exists);
+        static::assertFalse($sub->trashed());
+        static::assertFalse($nodes[$other]->refresh()->trashed());
+
+        $sub->update(['title' => 'renamed']);
+        static::assertSame(4, ArchivedCategory::withTrashed()->count());
+        static::assertSame('renamed', $sub->fresh()->title);
+    }
+
+    /**
+     * A restore brings the node back to where it was. A move that was asked for and not saved is
+     * dropped, rather than made on the way.
+     */
+    #[Test]
+    #[Group('K24')]
+    public function aRestoreMovesNothing(): void
+    {
+        $nodes = $this->buildChain();
+        $nodes['leaf']->delete();
+
+        $nodes['leaf']->appendTo($nodes['root'])->restore();
+
+        static::assertFalse($nodes['leaf']->trashed());
+        static::assertSame($nodes['sub']->getKey(), $nodes['leaf']->fresh()->parentValue());
+
+        $nodes['leaf']->save();
+        static::assertSame($nodes['sub']->getKey(), $nodes['leaf']->fresh()->parentValue());
+    }
+
+    /**
+     * What a listener returns is an answer to the question that comes before the delete, not to the
+     * news after it.
+     */
+    #[Test]
+    #[Group('K24')]
+    public function everyListenerHearsOfADeletedBranch(): void
+    {
+        $nodes = $this->buildChain();
+        $heard = 0;
+
+        foreach ([1, 2] as $answer) {
+            ArchivedCategory::deleted(
+                static function () use (&$heard, $answer) {
+                    $heard++;
+
+                    return $answer;
+                }
+            );
+        }
+
+        $nodes['mid']->deleteWithChildren(false);
+
+        static::assertSame(2, $heard);
     }
 }

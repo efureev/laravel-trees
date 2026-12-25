@@ -35,6 +35,8 @@ final readonly class WrongParentCheck extends AbstractCheck
         $right  = (string)$config->right;
         $parent = (string)$config->parent;
 
+        // Written by hand, a name needs the prefix of the table as much as anywhere else.
+        $depth       = $grammar->wrap('d.depth');
         $childLevel  = $grammar->wrap("c.$config->level");
         $parentLevel = $grammar->wrap("p.$config->level");
 
@@ -42,12 +44,12 @@ final readonly class WrongParentCheck extends AbstractCheck
             ->joinSub($this->depths(), 'd', 'd.node', '=', "c.$keyName")
             ->leftJoinSub($this->nodes([$keyName, ...$columns]), 'p', "p.$keyName", '=', "c.$parent")
             ->where(
-                static function (Builder $query) use ($left, $right, $childLevel, $parentLevel, $config) {
+                static function (Builder $query) use ($left, $right, $childLevel, $parentLevel, $depth, $config) {
                     $query
                         ->whereColumn("p.$left", '>=', "c.$left")
                         ->orWhereColumn("c.$right", '>=', "p.$right")
                         ->orWhereRaw("$childLevel <> $parentLevel + 1")
-                        ->orWhereRaw("$childLevel <> d.depth");
+                        ->orWhereRaw("$childLevel <> $depth");
 
                     if ($config->isMulti()) {
                         $query->orWhereColumn("c.$config->tree", '<>', "p.$config->tree");
@@ -76,12 +78,15 @@ final readonly class WrongParentCheck extends AbstractCheck
             )
         )->selectRaw("$step as step");
 
-        $partition = $config->isMulti() ? 'partition by b.tree ' : '';
+        $grammar   = $this->model->getQuery()->getGrammar();
+        $bound     = $grammar->wrap('b.bound');
+        $step      = $grammar->wrap('b.step');
+        $partition = $config->isMulti() ? "partition by {$grammar->wrap('b.tree')} " : '';
 
         $open = $this->nodes([])->newQuery()
             ->fromSub($bounds((string)$config->left, 1)->unionAll($bounds((string)$config->right, -1)), 'b')
             ->select(['b.node', 'b.step'])
-            ->selectRaw("sum(b.step) over ({$partition}order by b.bound, b.step) - 1 as depth");
+            ->selectRaw("sum($step) over ({$partition}order by $bound, $step) - 1 as depth");
 
         return $open->newQuery()->fromSub($open, 'o')->where('o.step', 1)->select(['o.node', 'o.depth']);
     }
