@@ -1843,8 +1843,9 @@ trait UseNestedSet
 
         $result = $update($values);
 
-        // The row did not meet a condition the model has added, and is where it was.
-        if ($result === 0 && !$this->isQueryOfThisRow($query, true)) {
+        // The row did not meet a condition the model has added to the key, and is where it was. With none
+        // added a database may still answer so: it had nothing to change in the row.
+        if ($result === 0 && count($query->getQuery()->wheres) > 1) {
             return $result;
         }
 

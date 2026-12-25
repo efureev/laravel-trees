@@ -91,7 +91,8 @@
   as `fn($node) => $node->slug = ...` does, kept the package from its work: the children of a deleted node
   were left with no parent
 - A model that adds a condition to its update or delete, such as an optimistic lock, and finds no row had
-  its bounds changed all the same, and nodes ended up on top of each other
+  its bounds changed all the same, and nodes ended up on top of each other. It does not matter where the
+  condition is added: in `performUpdate()` or in `setKeysForSaveQuery()`
 - A node that a constraint of the database refused left a hole in the numbering. `createOrFirst()` and
   `firstOrCreate()` take that refusal for an answer, so there was no error to see
 - A delete that the database refused, for a foreign key that points at the node, left the children lifted to
