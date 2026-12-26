@@ -17,7 +17,8 @@ final class Section
         public readonly string $model,
         public readonly string $before,
         public readonly array $blocks,
-        public readonly bool $isBroken
+        public readonly bool $isBroken,
+        public readonly bool $isStamped
     ) {
     }
 
@@ -45,7 +46,8 @@ final class Section
                 (self::directive('model', $body) ?? $model),
                 ($own ?? $before),
                 $blocks,
-                str_contains($body, '<!-- broken -->')
+                str_contains($body, '<!-- broken -->'),
+                str_contains($body, '<!-- stamped -->')
             );
         }
 

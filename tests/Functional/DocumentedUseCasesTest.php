@@ -142,7 +142,7 @@ class DocumentedUseCasesTest extends AbstractFunctionalTestCase
         $known  = array_merge(
             Outline::plant($model, $section->before),
             [
-                'check'  => new Check($table),
+                'check'  => new Check($table, $section->isStamped),
                 'output' => $output,
             ]
         );

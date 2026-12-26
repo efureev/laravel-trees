@@ -476,7 +476,11 @@ Return `false` or nothing from it. See [Events](../Events.md#what-a-listener-ret
 ## K15. The database refuses, with no transaction around
 
 A unique index refuses a new node, or a foreign key refuses a delete. The package has made room for the node, or
-moved the children, by then. It takes that back and passes the exception on.
+moved the children, by then. It takes that back and passes the exception on. Every node is where it was; those that
+had to move meanwhile have a new `updated_at`, as after
+[any renumbering](../Limitations.md#a-write-stamps-every-node-it-shifts).
+
+<!-- stamped -->
 
 ```php
 Product::create(['title' => 'Phone case', 'category_id' => $phones->id]);

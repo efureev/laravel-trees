@@ -88,7 +88,8 @@ They are run, so that they stay true. `DocumentedUseCasesTest` takes every `##` 
 - a tree ahead of the code is planted, a tree after it is compared;
 - `$call();   // => value` and `$call();   // throws Exception` are checked line by line;
 - a `console` block is compared with what was drawn to `$output`;
-- `<!-- model: Menu -->` picks the model, and `<!-- broken -->` allows a tree that is not sound at the end.
+- `<!-- model: Menu -->` picks the model, and `<!-- broken -->` allows a tree that is not sound at the end;
+- a call that throws has to leave every row as it was. `<!-- stamped -->` says that it leaves a new `updated_at`.
 
 A test checks as well that every example parses, that every link leads somewhere, and that every row of the matrix is
 described.

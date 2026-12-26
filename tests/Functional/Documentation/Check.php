@@ -6,6 +6,7 @@ namespace Fureev\Trees\Tests\Functional\Documentation;
 
 use Closure;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use PHPUnit\Framework\Assert;
 use Throwable;
@@ -15,7 +16,10 @@ use Throwable;
  */
 final class Check
 {
-    public function __construct(private readonly string $table)
+    /**
+     * @param bool $isStamped the page says that what is refused leaves a new `updated_at` behind
+     */
+    public function __construct(private readonly string $table, private readonly bool $isStamped = false)
     {
     }
 
@@ -31,16 +35,37 @@ final class Check
     {
         $before = $this->rows();
 
+        // Within the same second a new `updated_at` looks like the old one.
+        Date::setTestNow(Date::now()->addMinute());
+
         try {
             $call();
         } catch (Throwable $e) {
             Assert::assertSame($exception, $e::class, "$code\n{$e->getMessage()}");
-            Assert::assertSame($before, $this->rows(), "$code\nThe refusal has changed the table.");
+            $this->assertUntouched($before, $code);
 
             return;
         }
 
         Assert::fail("$code\nNothing was thrown.");
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $before
+     */
+    private function assertUntouched(array $before, string $code): void
+    {
+        $after = $this->rows();
+
+        if ($this->isStamped) {
+            Assert::assertNotSame($before, $after, "$code\nNo node has a new `updated_at`, and the page says so.");
+
+            $unstamped = static fn(array $row) => array_diff_key($row, ['updated_at' => null]);
+            $before    = array_map($unstamped, $before);
+            $after     = array_map($unstamped, $after);
+        }
+
+        Assert::assertSame($before, $after, "$code\nThe refusal has changed the table.");
     }
 
     /**
