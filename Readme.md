@@ -1,5 +1,8 @@
 <p align="center">
-  <img src="./docs/assets/logo/logo.svg" alt="laravel-trees" width="520">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/hero-dark.svg">
+    <img src="./docs/assets/hero.svg" alt="laravel-trees: nested sets for Eloquent" width="100%">
+  </picture>
 </p>
 
 # Laravel Tree Structure

@@ -1,11 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 18 164 164" width="164" height="164" role="img" aria-label="laravel-trees">
-  <title>laravel-trees</title>
-  <g fill="none" stroke="#7A8899" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M50 44 H34 V156 H50"/><path d="M134 44 H150 V156 H134"/>
-  </g>
-  <g fill="none" stroke="#FF2D20" stroke-width="12" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M70 132 L92 102 L114 132"/>
-    <path d="M75 97 L92 74 L109 97"/>
-    <path d="M79 68 L92 51 L105 68"/>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="laravel-trees"><title>laravel-trees</title><path fill="#FF2D20" fill-rule="evenodd" d="M128 2L191.44 113L167.33 113L250 224L146 224L146 254L110 254L110 224L6 224L88.67 113L64.56 113ZM128 80L210 204L46 204ZM128 142L152 204L104 204Z"/></svg>
