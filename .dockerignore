@@ -1,5 +1,6 @@
 # Only what the gate reads goes into the image; anything new has to be let in by name.
 *
+!.github/SECURITY.md
 !.phpcs.xml
 !CHANGELOG.md
 !composer.json

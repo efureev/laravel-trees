@@ -19,6 +19,12 @@
             "email": "fureev@gmail.com"
         }
     ],
+    "support": {
+        "issues": "https://github.com/efureev/laravel-trees/issues",
+        "source": "https://github.com/efureev/laravel-trees",
+        "docs": "https://github.com/efureev/laravel-trees#documentation",
+        "security": "https://github.com/efureev/laravel-trees/security/policy"
+    },
     "require": {
         "php": "^8.5",
         "ext-pdo": "*",
