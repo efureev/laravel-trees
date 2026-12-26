@@ -2,9 +2,20 @@
 
 ## [unreleased]
 
+### Added
+
+- `Readme.md` shows how a nested set works in one picture, `docs/assets/nested-set.svg`
+- A security policy, forms for a bug and for an idea, and a checklist for pull requests
+- Links to the documentation, the issues and the security policy for Packagist, in `composer.json`
+
 ### Changed
 
+- `Readme.md` starts with the installation, and keeps five badges out of ten
 - The description and the keywords of the package on Packagist say what it is: nested sets for Eloquent
+
+### Fixed
+
+- The CI badge said "no status" while the build was green
 
 ## [7.1.0](https://github.com/efureev/laravel-trees/compare/v7.0.0...v7.1.0) (2026-12-26)
 
