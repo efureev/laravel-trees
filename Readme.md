@@ -89,7 +89,7 @@ the example:
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/nested-set-dark.svg">
-    <img src="./docs/assets/nested-set.svg" alt="Catalogue is 1 to 10. Inside it are Devices, 2 to 3, Phones, 4 to 7, with Android, 5 to 6, inside, and Audio, 8 to 9. Phones and everything below it is one range: lft between 4 and 7" width="100%">
+    <img src="./docs/assets/nested-set.svg" alt="Walk through the tree once and count: a node gets lft on the way in and rgt on the way out. Catalogue is 1 to 10, and inside it are Devices, 2 to 3, Phones, 4 to 7, with Android, 5 to 6, inside, and Audio, 8 to 9. Phones and everything below it are one range, lft between 4 and 7. A new node moves every number after it by 2" width="100%">
   </picture>
 </p>
 
@@ -101,7 +101,8 @@ select * from categories where lft between 4 and 7;     -- Phones, and everythin
 select * from categories where lft < 4 and rgt > 7;     -- everything above Phones
 ```
 
-The package keeps the numbers right when nodes are added, moved and deleted. [Concepts](./docs/Concepts.md) has the rest.
+The price is paid on a write: a new node moves every number after it. The package does that for you, and
+closes the gap when a node is moved away or deleted. [Concepts](./docs/Concepts.md) has the rest.
 
 ## Features
 

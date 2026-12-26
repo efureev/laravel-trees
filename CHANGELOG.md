@@ -4,7 +4,7 @@
 
 ### Added
 
-- `Readme.md` shows how a nested set works in one picture, `docs/assets/nested-set.svg`
+- `Readme.md` shows how a nested set works in an animated picture, `docs/assets/nested-set.svg`
 - A security policy, forms for a bug and for an idea, and a checklist for pull requests
 - Links to the documentation, the issues and the security policy for Packagist, in `composer.json`
 
