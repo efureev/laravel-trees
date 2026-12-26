@@ -5,22 +5,23 @@
   </picture>
 </p>
 
-# Laravel Tree Structure
+# laravel-trees
 
-![PHP Laravel Package](https://github.com/efureev/laravel-trees/workflows/PHP%20Laravel%20Package/badge.svg?branch=master)
+[![CI](https://github.com/efureev/laravel-trees/actions/workflows/php.yml/badge.svg?branch=master)](https://github.com/efureev/laravel-trees/actions/workflows/php.yml?query=branch%3Amaster)
+[![Latest version](https://img.shields.io/packagist/v/efureev/laravel-trees?label=version)](https://packagist.org/packages/efureev/laravel-trees)
+[![Downloads](https://img.shields.io/packagist/dt/efureev/laravel-trees)](https://packagist.org/packages/efureev/laravel-trees/stats)
 ![PHP Version](https://img.shields.io/badge/php-8.5%20%7C%208.6-blue.svg)
 ![Laravel Version](https://img.shields.io/badge/Laravel-13.*-red.svg)
-[![Total Downloads](https://poser.pugx.org/efureev/laravel-trees/downloads)](https://packagist.org/packages/efureev/laravel-trees)
-[![License](https://poser.pugx.org/efureev/laravel-trees/license)](https://packagist.org/packages/efureev/laravel-trees)
-[![composer.lock available](https://poser.pugx.org/efureev/laravel-trees/composerlock)](https://packagist.org/packages/efureev/laravel-trees)
-[![Latest Stable Version](https://poser.pugx.org/efureev/laravel-trees/version)](https://packagist.org/packages/efureev/laravel-trees)
-[![Maintainability](https://qlty.sh/gh/efureev/projects/laravel-trees/maintainability.svg)](https://qlty.sh/gh/efureev/projects/laravel-trees)
-[![Code Coverage](https://qlty.sh/gh/efureev/projects/laravel-trees/coverage.svg)](https://qlty.sh/gh/efureev/projects/laravel-trees)
-![PHPStan Level](https://img.shields.io/badge/PHPStan-Level%205-brightgreen?style=flat)
 
 Trees in the tables you already have: categories, menus, comments, departments. A subtree of any depth, or the way up
 to the root, is **one query**. The package is a trait for Eloquent models, built on the
 [nested set model](https://en.wikipedia.org/wiki/Nested_set_model).
+
+```shell
+composer require efureev/laravel-trees
+```
+
+There is nothing to register or to publish. [Quick Start](./docs/QuickStart.md) goes on from here.
 
 ## Example
 
@@ -80,6 +81,28 @@ $phones->ancestors;                   // => ['Catalogue', 'Devices']
 $tree = Category::query()->defaultOrder()->get()->toTree();   // the whole tree, linked in memory
 ```
 
+## How it works
+
+Every node holds two numbers, `lft` and `rgt`, and whatever is below it lies between them. This is the first tree of
+the example:
+
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="./docs/assets/nested-set-dark.svg">
+    <img src="./docs/assets/nested-set.svg" alt="Catalogue is 1 to 10. Inside it are Devices, 2 to 3, Phones, 4 to 7, with Android, 5 to 6, inside, and Audio, 8 to 9. Phones and everything below it is one range: lft between 4 and 7" width="100%">
+  </picture>
+</p>
+
+A branch is a range, and the way up is whatever encloses it. Neither needs recursion, and neither asks how deep the
+tree is:
+
+```sql
+select * from categories where lft between 4 and 7;     -- Phones, and everything below it
+select * from categories where lft < 4 and rgt > 7;     -- everything above Phones
+```
+
+The package keeps the numbers right when nodes are added, moved and deleted. [Concepts](./docs/Concepts.md) has the rest.
+
 ## Features
 
 - **One tree in a table, or many**, a tree for each tenant, site or post, with nodes moving between them
@@ -102,13 +125,6 @@ $tree = Category::query()->defaultOrder()->get()->toTree();   // the whole tree,
 A write renumbers the nodes that come after it. [Performance](./docs/Performance.md) has the numbers, and
 [Limitations](./docs/Limitations.md) what the package leaves to you. Read both before you decide.
 
-## Visualization
-
-<div>
-  <img src="./docs/assets/tree.png" alt="html tree" style="max-width: 400px" />
-  <img src="./docs/assets/table.png" alt="console tree" style="max-width: 800px" />
-</div>
-
 ## Requirements
 
 - PHP: >= 8.5 (tested on 8.5 and 8.6)
@@ -117,14 +133,7 @@ A write renumbers the nodes that come after it. [Performance](./docs/Performance
 A database with transactions, such as PostgreSQL. Several people editing one tree need a lock as well, see
 [Transactions](./docs/Transactions.md).
 
-## Installation
-
-```shell
-composer require efureev/laravel-trees
-```
-
-There is nothing to register or to publish. [Quick Start](./docs/QuickStart.md) goes on from here, and
-[MigrationGuide.md](./MigrationGuide.md) tells what an upgrade needs.
+Coming from an older version? [MigrationGuide.md](./MigrationGuide.md) tells what an upgrade needs.
 
 ## Documentation
 
@@ -172,6 +181,7 @@ There is nothing to register or to publish. [Quick Start](./docs/QuickStart.md) 
 - [Changelog](./CHANGELOG.md)
 - [Migration Guide](./MigrationGuide.md) — what an upgrade needs
 - [Contributing](./CONTRIBUTING.md) — the tests, the gate, what a change needs
+- [Security Policy](./.github/SECURITY.md) — how to report a vulnerability
 
 ## License
 
