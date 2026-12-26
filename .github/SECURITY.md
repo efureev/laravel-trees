@@ -5,7 +5,6 @@
 | Version | Gets security fixes |
 |---|---|
 | 7.x | yes |
-| 6.x, for PHP 8.4 | yes |
 | older | no, see the [Migration Guide](../MigrationGuide.md) |
 
 ## Reporting a vulnerability

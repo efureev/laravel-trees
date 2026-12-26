@@ -94,8 +94,8 @@ you compare `check()` against a literal.
 The constraint is also bounded now: it was `>=8.4`, with no upper bound, so Composer would have
 installed the package on PHP 9 and anything after it.
 
-If you are on 8.4, stay on v6 until you can move — 8.4 has security support until the end of
-2028, and v6 is not going anywhere.
+If you are on 8.4, v6 goes on working until you can move, but it gets no more fixes, security ones
+included. See the [Security Policy](./.github/SECURITY.md).
 
 ### One less dependency
 

@@ -11,6 +11,7 @@
 ### Changed
 
 - `Readme.md` starts with the installation, and keeps five badges out of ten
+- 6.x gets no more fixes, security ones included, and `MigrationGuide.md` says so
 - The description and the keywords of the package on Packagist say what it is: nested sets for Eloquent
 
 ### Fixed
