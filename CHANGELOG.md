@@ -1,6 +1,15 @@
 # Changelog
 
-## [unreleased]
+## [7.1.0](https://github.com/efureev/laravel-trees/compare/v7.0.0...v7.1.0) (2026-12-26)
+
+A minor, though a long one: a review of the whole package for ways to end up with a broken tree, or
+with a wrong answer about a sound one. It found 80, and each has a test that fails on 7.0.0. PHP 8.6
+is supported next to 8.5.
+
+**No signature changed, and the schema is the same.** Three things behave differently, and
+[MigrationGuide.md](./MigrationGuide.md) has the details: a changed `parent_id` moves the node, a
+`deleting` listener sees the children, and calls that used to break the tree without a word raise an
+exception.
 
 ### Added
 
