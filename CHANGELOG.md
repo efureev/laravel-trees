@@ -4,13 +4,16 @@
 
 ### Added
 
-- A logo for the package under `docs/assets/logo/`: `logo.svg` (horizontal lock-up, now at the
-  top of `Readme.md`), `logo-icon.svg` (square mark), `logo-icon-small.svg` (simplified mark
-  whose strokes survive 16 px), `logo-og.svg` (1200×630 social card) and `logo-social.svg`
-  (1280×640, the 2:1 GitHub renders repository previews at), plus rasterised `png/` sizes —
-  favicons 16/32/48, app icons 64…1024, `apple-touch-icon.png`, README lock-up at 1x and 2x,
-  `og-image.png`, `social-preview.png` — and `docs/favicon.ico`, bundling 16/32/48 for hosts
-  that look for it at the docs root
+- An animated picture at the top of `Readme.md`, `docs/assets/hero.svg` and `hero-dark.svg` for the dark
+  theme: a walk through a forest, into a tree and to the tree inside it. It is plain SVG with CSS, and
+  stands still for those who have asked their system for less motion
+- A logo for the package under `docs/assets/logo/`, a tree in a tree: `logo.svg` (horizontal
+  lock-up) and `logo-dark.svg` for dark backgrounds, `logo-icon.svg` (the mark),
+  `logo-icon-small.svg` (simplified, for 16 and 32 px), `logo-icon-solid.svg` (on red, for app
+  icons), `logo-og.svg` (1200×630 social card) and `logo-social.svg` (1280×640, the 2:1 GitHub
+  renders repository previews at), plus rasterised `png/` sizes — favicons 16/32/48, app icons
+  64…1024, `apple-touch-icon.png`, the lock-up at 1x and 2x, `og-image.png`, `social-preview.png` —
+  and `docs/favicon.ico`, bundling 16/32/48 for hosts that look for it at the docs root
 - `DocumentedPerformanceCountsTest`, one per tree shape: every number in the cost table of
   `docs/Performance.md` is now asserted from the query log, the way `DocumentedQueryCountsTest`
   already backs the "Queries" column of `docs/ApiReference.md`
