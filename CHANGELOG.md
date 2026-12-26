@@ -1,5 +1,11 @@
 # Changelog
 
+## [unreleased]
+
+### Changed
+
+- The description and the keywords of the package on Packagist say what it is: nested sets for Eloquent
+
 ## [7.1.0](https://github.com/efureev/laravel-trees/compare/v7.0.0...v7.1.0) (2026-12-26)
 
 A minor, though a long one: a review of the whole package for ways to end up with a broken tree, or

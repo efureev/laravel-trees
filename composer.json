@@ -1,13 +1,17 @@
 {
     "name": "efureev/laravel-trees",
-    "description": "Multi-Tree structures for Laravel",
+    "description": "Nested set trees for Laravel Eloquent: a whole branch or the path to the root in one query, one or many trees per table, soft deletes, health checks and repair.",
     "license": "MIT",
     "keywords": [
-        "php",
-        "tree",
-        "multi-tree",
         "laravel",
-        "package"
+        "eloquent",
+        "nested-set",
+        "tree",
+        "tree-structure",
+        "multi-tree",
+        "hierarchy",
+        "hierarchical-data",
+        "postgresql"
     ],
     "authors": [
         {
