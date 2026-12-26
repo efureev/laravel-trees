@@ -1,0 +1,51 @@
+name: Something is wrong
+description: A broken tree, a wrong answer, an exception that should not be there
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A symptom may have a known cause: have a look at [Troubleshooting](https://github.com/efureev/laravel-trees/blob/master/docs/Troubleshooting.md) first.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Of the package, PHP, Laravel and the database
+      placeholder: laravel-trees 7.1.0, PHP 8.5.3, Laravel 13.4, PostgreSQL 18
+    validations:
+      required: true
+  - type: textarea
+    id: model
+    attributes:
+      label: The model and its migration
+      description: The traits, the casts, the tree configuration, and the columns
+      render: php
+    validations:
+      required: true
+  - type: textarea
+    id: call
+    attributes:
+      label: The code that goes wrong
+      description: As short as it still shows the problem
+      render: php
+    validations:
+      required: true
+  - type: textarea
+    id: trees
+    attributes:
+      label: The tree before, after, and as you expected it
+      description: Or the exception, with its message and the top of the trace
+      placeholder: |
+        Before              After               Expected
+        Catalogue           Catalogue           Catalogue
+        ├── Devices         ├── Devices         └── Devices
+        └── Phones          └── Phones              └── Phones
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: health
+    attributes:
+      label: The health check
+      description: "The output of `(new \\Fureev\\Trees\\Healthy\\HealthyChecker(Category::class))->check()`, with your model"
+      render: text

@@ -1,0 +1,22 @@
+name: Something is missing
+description: An idea for a feature, or for a page of the documentation
+labels: [enhancement]
+body:
+  - type: textarea
+    id: task
+    attributes:
+      label: What do you want to do with the tree?
+      description: The task itself, rather than the method you would add for it
+    validations:
+      required: true
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you do it today?
+      description: The code you have now, if there is any
+      render: php
+  - type: textarea
+    id: wish
+    attributes:
+      label: How would you like to write it?
+      render: php

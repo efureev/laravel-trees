@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Documentation
+    url: https://github.com/efureev/laravel-trees#documentation
+    about: Every use case is described there, with the code and the tree before and after
+  - name: A vulnerability
+    url: https://github.com/efureev/laravel-trees/security/policy
+    about: Please report it in private
